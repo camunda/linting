@@ -323,6 +323,114 @@ describe('utils/error-messages', function() {
       });
 
 
+      describe('case management', function() {
+
+        function createCase(flowElements, caseMarker = true) {
+          return createElement('bpmn:Process', {
+            isExecutable: true,
+            extensionElements: createElement('bpmn:ExtensionElements', {
+              values: caseMarker ? [ createElement('zeebe:Case') ] : []
+            }),
+            flowElements
+          });
+        }
+
+        function createStage(properties = {}) {
+          return createElement('bpmn:SubProcess', {
+            extensionElements: createElement('bpmn:ExtensionElements', {
+              values: [ createElement('zeebe:Stage') ]
+            }),
+            ...properties
+          });
+        }
+
+
+        it('should adjust (nested stage)', async function() {
+
+          // given
+          const node = createCase([
+            createElement('bpmn:SubProcess', {
+              flowElements: [ createStage() ]
+            })
+          ]);
+
+          const { default: rule } = await import('bpmnlint-plugin-camunda-compat/rules/camunda-cloud/stage');
+
+          const report = await getLintError(node, rule, { version: '8.11' });
+
+          // when
+          const errorMessage = getErrorMessage(report, 'Camunda Cloud', '8.11');
+
+          // then
+          expect(errorMessage).to.equal('A <Sub Process> marked as <Stage> must be a direct child of the process; nested stages are ignored');
+        });
+
+
+        it('should adjust (stage on non-interrupting event sub-process)', async function() {
+
+          // given
+          const node = createCase([
+            createStage({
+              triggeredByEvent: true,
+              flowElements: [
+                createElement('bpmn:StartEvent', {
+                  isInterrupting: false,
+                  eventDefinitions: [ createElement('bpmn:MessageEventDefinition') ]
+                })
+              ]
+            })
+          ]);
+
+          const { default: rule } = await import('bpmnlint-plugin-camunda-compat/rules/camunda-cloud/stage');
+
+          const report = await getLintError(node, rule, { version: '8.11' });
+
+          // when
+          const errorMessage = getErrorMessage(report, 'Camunda Cloud', '8.11');
+
+          // then
+          expect(errorMessage).to.equal('A non-interrupting <Event Sub Process> cannot be a stage; the stage marker is ignored');
+        });
+
+
+        it('should adjust (stage outside of case)', async function() {
+
+          // given
+          const node = createCase([ createStage() ], false);
+
+          const { default: rule } = await import('bpmnlint-plugin-camunda-compat/rules/camunda-cloud/stage');
+
+          const report = await getLintError(node, rule, { version: '8.11' });
+
+          // when
+          const errorMessage = getErrorMessage(report, 'Camunda Cloud', '8.11');
+
+          // then
+          expect(errorMessage).to.equal('A <Sub Process> marked as <Stage> must be part of a process marked as <Case>');
+        });
+
+
+        it('should adjust (call activity in case)', async function() {
+
+          // given
+          const node = createCase([
+            createElement('bpmn:CallActivity')
+          ]);
+
+          const { default: rule } = await import('bpmnlint-plugin-camunda-compat/rules/camunda-cloud/no-call-activity-in-case');
+
+          const report = await getLintError(node, rule, { version: '8.11' });
+
+          // when
+          const errorMessage = getErrorMessage(report, 'Camunda Cloud', '8.11');
+
+          // then
+          expect(errorMessage).to.equal('A <Call Activity> is not supported in a case; the case shows only a simplified view');
+        });
+
+      });
+
+
       describe('extension element not allowed', function() {
 
         it('should adjust (business rule task with called decision)', async function() {
@@ -733,6 +841,57 @@ describe('utils/error-messages', function() {
 
           // then
           expect(errorMessage).to.equal('A <Process> with <Version tag> is only supported by Camunda 8.6 or newer');
+        });
+
+
+        it('should adjust (zeebe:Case)', async function() {
+
+          // given
+          const executionPlatformVersion = '8.10';
+
+          const node = createElement('bpmn:Process', {
+            isExecutable: true,
+            extensionElements: createElement('bpmn:ExtensionElements', {
+              values: [
+                createElement('zeebe:Case')
+              ]
+            })
+          });
+
+          const { default: rule } = await import('bpmnlint-plugin-camunda-compat/rules/camunda-cloud/no-case');
+
+          const report = await getLintError(node, rule, { version: executionPlatformVersion });
+
+          // when
+          const errorMessage = getErrorMessage(report, 'Camunda Cloud', executionPlatformVersion);
+
+          // then
+          expect(errorMessage).to.equal('A <Process> marked as <Case> is only supported by Camunda 8.11 or newer');
+        });
+
+
+        it('should adjust (zeebe:Stage)', async function() {
+
+          // given
+          const executionPlatformVersion = '8.10';
+
+          const node = createElement('bpmn:AdHocSubProcess', {
+            extensionElements: createElement('bpmn:ExtensionElements', {
+              values: [
+                createElement('zeebe:Stage')
+              ]
+            })
+          });
+
+          const { default: rule } = await import('bpmnlint-plugin-camunda-compat/rules/camunda-cloud/no-stage');
+
+          const report = await getLintError(node, rule, { version: executionPlatformVersion });
+
+          // when
+          const errorMessage = getErrorMessage(report, 'Camunda Cloud', executionPlatformVersion);
+
+          // then
+          expect(errorMessage).to.equal('An <Ad Hoc Sub Process> marked as <Stage> is only supported by Camunda 8.11 or newer');
         });
 
 

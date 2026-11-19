@@ -6,6 +6,8 @@ All notable changes to [@camunda/linting](https://github.com/camunda/linting) ar
 
 ___Note:__ Yet to be released changes appear here._
 
+* `FEAT`: support case management rules (`no-case`, `no-stage`, `stage`, `no-call-activity-in-case`)
+
 ## 4.4.0
 
 * `DEPS`: update to `camunda-bpmn-moddle@8.0.2`

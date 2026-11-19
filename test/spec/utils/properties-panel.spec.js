@@ -3048,6 +3048,139 @@ describe('utils/properties-panel', function() {
       });
 
 
+      describe('Case management', function() {
+
+        function createCase(flowElements, caseMarker = true) {
+          return createElement('bpmn:Process', {
+            isExecutable: true,
+            extensionElements: createElement('bpmn:ExtensionElements', {
+              values: caseMarker ? [ createElement('zeebe:Case') ] : []
+            }),
+            flowElements
+          });
+        }
+
+        function createStage(type = 'bpmn:SubProcess', properties = {}) {
+          return createElement(type, {
+            extensionElements: createElement('bpmn:ExtensionElements', {
+              values: [ createElement('zeebe:Stage') ]
+            }),
+            ...properties
+          });
+        }
+
+
+        it('case (<8.11)', async function() {
+
+          // given
+          const node = createCase([]);
+
+          const { default: rule } = await import('bpmnlint-plugin-camunda-compat/rules/camunda-cloud/no-case');
+
+          const report = await getLintError(node, rule, { version: '8.10' });
+
+          // when
+          const entryIds = getEntryIds(report);
+
+          // then
+          expect(entryIds).to.eql([ 'isCase' ]);
+
+          expectErrorMessage(entryIds[ 0 ], 'Case is only supported by Camunda 8.11 or newer.', report);
+        });
+
+
+        it('stage (<8.11)', async function() {
+
+          // given
+          const node = createStage();
+
+          const { default: rule } = await import('bpmnlint-plugin-camunda-compat/rules/camunda-cloud/no-stage');
+
+          const report = await getLintError(node, rule, { version: '8.10' });
+
+          // when
+          const entryIds = getEntryIds(report);
+
+          // then
+          expect(entryIds).to.eql([ 'isStage' ]);
+
+          expectErrorMessage(entryIds[ 0 ], 'Stage is only supported by Camunda 8.11 or newer.', report);
+        });
+
+
+        it('stage (nested)', async function() {
+
+          // given
+          const node = createCase([
+            createElement('bpmn:SubProcess', {
+              flowElements: [ createStage() ]
+            })
+          ]);
+
+          const { default: rule } = await import('bpmnlint-plugin-camunda-compat/rules/camunda-cloud/stage');
+
+          const report = await getLintError(node, rule, { version: '8.11' });
+
+          // when
+          const entryIds = getEntryIds(report);
+
+          // then
+          expect(entryIds).to.eql([ 'isStage' ]);
+
+          expectErrorMessage(entryIds[ 0 ], 'Only a sub-process directly in the process can be a stage.', report);
+        });
+
+
+        it('stage (non-interrupting event sub-process)', async function() {
+
+          // given
+          const node = createCase([
+            createStage('bpmn:SubProcess', {
+              triggeredByEvent: true,
+              flowElements: [
+                createElement('bpmn:StartEvent', {
+                  isInterrupting: false,
+                  eventDefinitions: [ createElement('bpmn:MessageEventDefinition') ]
+                })
+              ]
+            })
+          ]);
+
+          const { default: rule } = await import('bpmnlint-plugin-camunda-compat/rules/camunda-cloud/stage');
+
+          const report = await getLintError(node, rule, { version: '8.11' });
+
+          // when
+          const entryIds = getEntryIds(report);
+
+          // then
+          expect(entryIds).to.eql([ 'isStage' ]);
+
+          expectErrorMessage(entryIds[ 0 ], 'A non-interrupting event sub-process cannot be a stage.', report);
+        });
+
+
+        it('stage (no case)', async function() {
+
+          // given
+          const node = createCase([ createStage() ], false);
+
+          const { default: rule } = await import('bpmnlint-plugin-camunda-compat/rules/camunda-cloud/stage');
+
+          const report = await getLintError(node, rule, { version: '8.11' });
+
+          // when
+          const entryIds = getEntryIds(report);
+
+          // then
+          expect(entryIds).to.eql([ 'isStage' ]);
+
+          expectErrorMessage(entryIds[ 0 ], 'Mark the process as a case to use stages.', report);
+        });
+
+      });
+
+
       describe('Version tag', function() {
 
         it('business rule task', async function() {
