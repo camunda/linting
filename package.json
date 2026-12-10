@@ -42,7 +42,7 @@
     "min-dom": "^5.2.0",
     "modeler-moddle": "^0.2.0",
     "semver-compare": "^1.0.0",
-    "zeebe-bpmn-moddle": "^2.0.0"
+    "zeebe-bpmn-moddle": "^2.1.0"
   },
   "devDependencies": {
     "@bpmn-io/element-template-chooser": "^3.0.0",
