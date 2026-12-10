@@ -1,774 +1,563 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:zeebe="http://camunda.org/schema/zeebe/1.0" xmlns:modeler="http://camunda.org/schema/modeler/1.0" id="Definitions_case_markers" targetNamespace="http://bpmn.io/schema/bpmn" modeler:executionPlatform="Camunda Cloud" modeler:executionPlatformVersion="8.11.0">
-<bpmn:collaboration id="Collaboration_1"><bpmn:participant id="loan-application_part" name="01 Loan application (valid case)" processRef="loan-application"/><bpmn:participant id="P02_part" name="02 Case: blank title" processRef="P02"/><bpmn:participant id="P03_part" name="03 Case: title is an expression" processRef="P03"/><bpmn:participant id="P04_part" name="04 Case marker on a sub-process" processRef="P04"/><bpmn:participant id="P05_part" name="05 Stage on a task" processRef="P05"/><bpmn:participant id="P06_part" name="06 Nested stage" processRef="P06"/><bpmn:participant id="P07_part" name="07 Stage without case marker" processRef="P07"/><bpmn:participant id="P08_part" name="08 Event sub-process stage, not alternative" processRef="P08"/><bpmn:participant id="P09_part" name="09 Non-interrupting event sub-process stage" processRef="P09"/><bpmn:participant id="P10_part" name="10 Multi-instance stage" processRef="P10"/><bpmn:participant id="P11_part" name="11 Every path through an alternative stage" processRef="P11"/><bpmn:participant id="P12_part" name="12 Stage without a name" processRef="P12"/><bpmn:participant id="P13_part" name="13 Parallel stages" processRef="P13"/><bpmn:participant id="P14_part" name="14 Call activity in a case" processRef="P14"/></bpmn:collaboration><bpmn:message id="message-credit-assessment-done" name="credit-assessment-done">
-    <bpmn:extensionElements>
-      <zeebe:subscription correlationKey="=&quot;case-12345&quot;" />
-    </bpmn:extensionElements>
-  </bpmn:message>
-  <bpmn:message id="message-application-withdrawn" name="application-withdrawn">
-    <bpmn:extensionElements>
-      <zeebe:subscription correlationKey="=&quot;case-12345&quot;" />
-    </bpmn:extensionElements>
-  </bpmn:message>
-  <bpmn:process id="loan-application" name="Loan application" isExecutable="true">
-    <bpmn:extensionElements>
-      <zeebe:case title="loanTitle" />
-    </bpmn:extensionElements>
-    <bpmn:startEvent id="start_submitted" name="Application submitted">
-      <bpmn:outgoing>f_start_received</bpmn:outgoing>
-    </bpmn:startEvent>
-
-    <bpmn:subProcess id="application-received" name="Application received">
-      <bpmn:extensionElements><zeebe:stage alternative="false" /></bpmn:extensionElements>
-      <bpmn:incoming>f_start_received</bpmn:incoming>
-      <bpmn:outgoing>f_received_merge_docs</bpmn:outgoing>
-      <bpmn:startEvent id="s1_start" name="Start"><bpmn:outgoing>s1_f1</bpmn:outgoing></bpmn:startEvent>
-      <bpmn:serviceTask id="register_application" name="Register application">
-        <bpmn:extensionElements><zeebe:taskDefinition type="register-application" /></bpmn:extensionElements>
-        <bpmn:incoming>s1_f1</bpmn:incoming><bpmn:outgoing>s1_f2</bpmn:outgoing>
-      </bpmn:serviceTask>
-      <bpmn:endEvent id="s1_end" name="End"><bpmn:incoming>s1_f2</bpmn:incoming></bpmn:endEvent>
-      <bpmn:sequenceFlow id="s1_f1" sourceRef="s1_start" targetRef="register_application" />
-      <bpmn:sequenceFlow id="s1_f2" sourceRef="register_application" targetRef="s1_end" />
-    </bpmn:subProcess>
-
-    <bpmn:exclusiveGateway id="merge-documents">
-      <bpmn:incoming>f_received_merge_docs</bpmn:incoming>
-      <bpmn:incoming>f_next_merge_docs</bpmn:incoming>
-      <bpmn:outgoing>f_merge_docs_documents</bpmn:outgoing>
-    </bpmn:exclusiveGateway>
-
-    <bpmn:subProcess id="documents-checked" name="Documents checked">
-      <bpmn:extensionElements><zeebe:stage alternative="false" /></bpmn:extensionElements>
-      <bpmn:incoming>f_merge_docs_documents</bpmn:incoming>
-      <bpmn:outgoing>f_documents_credit</bpmn:outgoing>
-      <bpmn:startEvent id="s2_start" name="Start"><bpmn:outgoing>s2_f1</bpmn:outgoing></bpmn:startEvent>
-      <bpmn:userTask id="check_documents" name="Check documents">
-        <bpmn:extensionElements><zeebe:userTask /><zeebe:formDefinition formId="loan-task-form" /></bpmn:extensionElements>
-        <bpmn:incoming>s2_f1</bpmn:incoming><bpmn:outgoing>s2_f2</bpmn:outgoing>
-      </bpmn:userTask>
-      <bpmn:endEvent id="s2_end" name="End"><bpmn:incoming>s2_f2</bpmn:incoming></bpmn:endEvent>
-      <bpmn:sequenceFlow id="s2_f1" sourceRef="s2_start" targetRef="check_documents" />
-      <bpmn:sequenceFlow id="s2_f2" sourceRef="check_documents" targetRef="s2_end" />
-    </bpmn:subProcess>
-
-    <bpmn:adHocSubProcess id="credit-assessment" name="Credit assessment">
-      <bpmn:extensionElements>
-        <zeebe:stage alternative="false" />
-        <zeebe:adHoc activeElementsCollection="=[&#34;check_credit_score&#34;, &#34;verify_income&#34;]" outputCollection="creditResults" outputElement="={manualVerificationRequired: manualVerificationRequired, documentsMissing: documentsMissing}" />
-      </bpmn:extensionElements>
-      <bpmn:incoming>f_documents_credit</bpmn:incoming>
-      <bpmn:outgoing>f_credit_next</bpmn:outgoing>
-      <bpmn:userTask id="check_credit_score" name="Check credit score">
-        <bpmn:extensionElements><zeebe:userTask /><zeebe:formDefinition formId="loan-task-form" /></bpmn:extensionElements>
-      </bpmn:userTask>
-      <bpmn:userTask id="verify_income" name="Verify income">
-        <bpmn:extensionElements><zeebe:userTask /><zeebe:formDefinition formId="loan-task-form" /></bpmn:extensionElements>
-      </bpmn:userTask>
-      <bpmn:userTask id="request_additional_documents" name="Request additional documents">
-        <bpmn:extensionElements><zeebe:userTask /><zeebe:formDefinition formId="loan-task-form" /></bpmn:extensionElements>
-      </bpmn:userTask>
-      <bpmn:userTask id="order_property_valuation" name="Order property valuation">
-        <bpmn:extensionElements><zeebe:userTask /><zeebe:formDefinition formId="loan-task-form" /></bpmn:extensionElements>
-      </bpmn:userTask>
-    </bpmn:adHocSubProcess>
-    <bpmn:boundaryEvent id="credit-assessment-stage-done" name="Stage done" attachedToRef="credit-assessment">
-      <bpmn:outgoing>f_done_next</bpmn:outgoing>
-      <bpmn:messageEventDefinition id="MessageEventDefinition_stage_done" messageRef="message-credit-assessment-done" />
-    </bpmn:boundaryEvent>
-
-    <bpmn:exclusiveGateway id="merge-credit" name="Credit assessed"><bpmn:incoming>f_credit_next</bpmn:incoming><bpmn:incoming>f_done_next</bpmn:incoming><bpmn:outgoing>f_merge_next</bpmn:outgoing></bpmn:exclusiveGateway>
-    <bpmn:exclusiveGateway id="next-step" name="Next step?" default="f_next_review">
-      <bpmn:incoming>f_merge_next</bpmn:incoming>
-      
-      <bpmn:outgoing>f_next_review</bpmn:outgoing>
-      <bpmn:outgoing>f_next_manual</bpmn:outgoing>
-      <bpmn:outgoing>f_next_merge_docs</bpmn:outgoing>
-    </bpmn:exclusiveGateway>
-
-    <bpmn:subProcess id="underwriter-review" name="Underwriter review">
-      <bpmn:extensionElements>
-        <zeebe:stage alternative="false" />
-        <!-- Placeholder: the case records no outcome of a stage yet (CASE_ENTITY.md, "The case records no outcome of a stage"). -->
-        <zeebe:ioMapping>
-          <zeebe:output source="=reviewOutcome" target="underwriterReviewOutcome" />
-        </zeebe:ioMapping>
-      </bpmn:extensionElements>
-      <bpmn:incoming>f_next_review</bpmn:incoming>
-      <bpmn:outgoing>f_review_merge_decision</bpmn:outgoing>
-      <bpmn:startEvent id="s4_start" name="Start"><bpmn:outgoing>s4_f1</bpmn:outgoing></bpmn:startEvent>
-      <bpmn:userTask id="review_application" name="Review application">
-        <bpmn:extensionElements><zeebe:userTask /><zeebe:formDefinition formId="loan-task-form" /></bpmn:extensionElements>
-        <bpmn:incoming>s4_f1</bpmn:incoming><bpmn:outgoing>s4_f2</bpmn:outgoing>
-      </bpmn:userTask>
-      <bpmn:endEvent id="s4_end" name="End"><bpmn:incoming>s4_f2</bpmn:incoming></bpmn:endEvent>
-      <bpmn:sequenceFlow id="s4_f1" sourceRef="s4_start" targetRef="review_application" />
-      <bpmn:sequenceFlow id="s4_f2" sourceRef="review_application" targetRef="s4_end" />
-    </bpmn:subProcess>
-
-    <bpmn:subProcess id="manual-verification" name="Manual verification">
-      <bpmn:extensionElements><zeebe:stage alternative="true" /></bpmn:extensionElements>
-      <bpmn:incoming>f_next_manual</bpmn:incoming>
-      <bpmn:outgoing>f_manual_merge_decision</bpmn:outgoing>
-      <bpmn:startEvent id="mv_start" name="Start"><bpmn:outgoing>mv_f1</bpmn:outgoing></bpmn:startEvent>
-      <bpmn:userTask id="verify_manually" name="Verify manually">
-        <bpmn:extensionElements><zeebe:userTask /><zeebe:formDefinition formId="loan-task-form" /></bpmn:extensionElements>
-        <bpmn:incoming>mv_f1</bpmn:incoming><bpmn:outgoing>mv_f2</bpmn:outgoing>
-      </bpmn:userTask>
-      <bpmn:endEvent id="mv_end" name="End"><bpmn:incoming>mv_f2</bpmn:incoming></bpmn:endEvent>
-      <bpmn:sequenceFlow id="mv_f1" sourceRef="mv_start" targetRef="verify_manually" />
-      <bpmn:sequenceFlow id="mv_f2" sourceRef="verify_manually" targetRef="mv_end" />
-    </bpmn:subProcess>
-
-    <bpmn:exclusiveGateway id="merge-decision">
-      <bpmn:incoming>f_review_merge_decision</bpmn:incoming>
-      <bpmn:incoming>f_manual_merge_decision</bpmn:incoming>
-      <bpmn:outgoing>f_merge_decision_decision</bpmn:outgoing>
-    </bpmn:exclusiveGateway>
-
-    <bpmn:subProcess id="decision" name="Decision">
-      <bpmn:extensionElements><zeebe:stage alternative="false" /></bpmn:extensionElements>
-      <bpmn:incoming>f_merge_decision_decision</bpmn:incoming>
-      <bpmn:outgoing>f_decision_end</bpmn:outgoing>
-      <bpmn:startEvent id="s5_start" name="Start"><bpmn:outgoing>s5_f1</bpmn:outgoing></bpmn:startEvent>
-      <bpmn:serviceTask id="notify_applicant" name="Notify applicant">
-        <bpmn:extensionElements><zeebe:taskDefinition type="notify-applicant" /></bpmn:extensionElements>
-        <bpmn:incoming>s5_f1</bpmn:incoming><bpmn:outgoing>s5_f2</bpmn:outgoing>
-      </bpmn:serviceTask>
-      <bpmn:endEvent id="s5_end" name="End"><bpmn:incoming>s5_f2</bpmn:incoming></bpmn:endEvent>
-      <bpmn:sequenceFlow id="s5_f1" sourceRef="s5_start" targetRef="notify_applicant" />
-      <bpmn:sequenceFlow id="s5_f2" sourceRef="notify_applicant" targetRef="s5_end" />
-    </bpmn:subProcess>
-
-    <bpmn:endEvent id="end_closed" name="Application closed">
-      <bpmn:incoming>f_decision_end</bpmn:incoming>
-    </bpmn:endEvent>
-
-    <bpmn:sequenceFlow id="f_start_received" sourceRef="start_submitted" targetRef="application-received" />
-    <bpmn:sequenceFlow id="f_received_merge_docs" sourceRef="application-received" targetRef="merge-documents" />
-    <bpmn:sequenceFlow id="f_merge_docs_documents" sourceRef="merge-documents" targetRef="documents-checked" />
-    <bpmn:sequenceFlow id="f_documents_credit" sourceRef="documents-checked" targetRef="credit-assessment" />
-    <bpmn:sequenceFlow id="f_credit_next" sourceRef="credit-assessment" targetRef="merge-credit" />
-    <bpmn:sequenceFlow id="f_done_next" sourceRef="credit-assessment-stage-done" targetRef="merge-credit" /><bpmn:sequenceFlow id="f_merge_next" sourceRef="merge-credit" targetRef="next-step" />
-    <bpmn:sequenceFlow id="f_next_review" sourceRef="next-step" targetRef="underwriter-review" />
-    <bpmn:sequenceFlow id="f_next_manual" name="Manual verification required" sourceRef="next-step" targetRef="manual-verification">
-      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=some r in creditResults satisfies r.manualVerificationRequired = true</bpmn:conditionExpression>
-    </bpmn:sequenceFlow>
-    <bpmn:sequenceFlow id="f_next_merge_docs" name="Documents missing" sourceRef="next-step" targetRef="merge-documents">
-      <bpmn:conditionExpression xsi:type="bpmn:tFormalExpression">=some r in creditResults satisfies r.documentsMissing = true</bpmn:conditionExpression>
-    </bpmn:sequenceFlow>
-    <bpmn:sequenceFlow id="f_review_merge_decision" sourceRef="underwriter-review" targetRef="merge-decision" />
-    <bpmn:sequenceFlow id="f_manual_merge_decision" sourceRef="manual-verification" targetRef="merge-decision" />
-    <bpmn:sequenceFlow id="f_merge_decision_decision" sourceRef="merge-decision" targetRef="decision" />
-    <bpmn:sequenceFlow id="f_decision_end" sourceRef="decision" targetRef="end_closed" />
-
-    <bpmn:subProcess id="application-withdrawn" name="Application withdrawn" triggeredByEvent="true">
-      <bpmn:extensionElements><zeebe:stage alternative="true" /></bpmn:extensionElements>
-      <bpmn:startEvent id="w_start" name="Application withdrawn">
-        <bpmn:outgoing>w_f1</bpmn:outgoing>
-        <bpmn:messageEventDefinition id="MessageEventDefinition_withdrawn" messageRef="message-application-withdrawn" />
-      </bpmn:startEvent>
-      <bpmn:serviceTask id="thank_customer" name="Thank the customer">
-        <bpmn:extensionElements><zeebe:taskDefinition type="thank-customer" /></bpmn:extensionElements>
-        <bpmn:incoming>w_f1</bpmn:incoming><bpmn:outgoing>w_f2</bpmn:outgoing>
-      </bpmn:serviceTask>
-      <bpmn:endEvent id="w_end" name="End"><bpmn:incoming>w_f2</bpmn:incoming></bpmn:endEvent>
-      <bpmn:sequenceFlow id="w_f1" sourceRef="w_start" targetRef="thank_customer" />
-      <bpmn:sequenceFlow id="w_f2" sourceRef="thank_customer" targetRef="w_end" />
-    </bpmn:subProcess>
-    <bpmn:textAnnotation id="note_withdrawn"><bpmn:text>Alternative stage. Ends the case.</bpmn:text></bpmn:textAnnotation>
-    <bpmn:association id="assoc_withdrawn" sourceRef="note_withdrawn" targetRef="application-withdrawn" />
-    <bpmn:textAnnotation id="note_manual"><bpmn:text>Alternative stage on the main flow. The case continues.</bpmn:text></bpmn:textAnnotation>
-    <bpmn:association id="assoc_manual" sourceRef="note_manual" targetRef="manual-verification" />
-  </bpmn:process>
-  <bpmn:process id="P02" isExecutable="true"><bpmn:extensionElements><zeebe:case /></bpmn:extensionElements><bpmn:startEvent id="P02_start" name="Start"><bpmn:outgoing>P02_sf0</bpmn:outgoing></bpmn:startEvent><bpmn:endEvent id="P02_end" name="End"><bpmn:incoming>P02_sf1</bpmn:incoming></bpmn:endEvent><bpmn:subProcess id="P02_a" name="Intake"><bpmn:extensionElements><zeebe:stage /></bpmn:extensionElements><bpmn:incoming>P02_sf0</bpmn:incoming><bpmn:outgoing>P02_sf1</bpmn:outgoing><bpmn:startEvent id="P02_a_s" name="Start"><bpmn:outgoing>P02_a_f1</bpmn:outgoing></bpmn:startEvent><bpmn:task id="P02_a_t" name="Work"><bpmn:incoming>P02_a_f1</bpmn:incoming><bpmn:outgoing>P02_a_f2</bpmn:outgoing></bpmn:task><bpmn:endEvent id="P02_a_e" name="End"><bpmn:incoming>P02_a_f2</bpmn:incoming></bpmn:endEvent><bpmn:sequenceFlow id="P02_a_f1" sourceRef="P02_a_s" targetRef="P02_a_t"/><bpmn:sequenceFlow id="P02_a_f2" sourceRef="P02_a_t" targetRef="P02_a_e"/></bpmn:subProcess><bpmn:sequenceFlow id="P02_sf0" sourceRef="P02_start" targetRef="P02_a"/><bpmn:sequenceFlow id="P02_sf1" sourceRef="P02_a" targetRef="P02_end"/></bpmn:process><bpmn:process id="P03" isExecutable="true"><bpmn:extensionElements><zeebe:case title="=caseTitle" /></bpmn:extensionElements><bpmn:startEvent id="P03_start" name="Start"><bpmn:outgoing>P03_sf0</bpmn:outgoing></bpmn:startEvent><bpmn:endEvent id="P03_end" name="End"><bpmn:incoming>P03_sf1</bpmn:incoming></bpmn:endEvent><bpmn:subProcess id="P03_a" name="Intake"><bpmn:extensionElements><zeebe:stage /></bpmn:extensionElements><bpmn:incoming>P03_sf0</bpmn:incoming><bpmn:outgoing>P03_sf1</bpmn:outgoing><bpmn:startEvent id="P03_a_s" name="Start"><bpmn:outgoing>P03_a_f1</bpmn:outgoing></bpmn:startEvent><bpmn:task id="P03_a_t" name="Work"><bpmn:incoming>P03_a_f1</bpmn:incoming><bpmn:outgoing>P03_a_f2</bpmn:outgoing></bpmn:task><bpmn:endEvent id="P03_a_e" name="End"><bpmn:incoming>P03_a_f2</bpmn:incoming></bpmn:endEvent><bpmn:sequenceFlow id="P03_a_f1" sourceRef="P03_a_s" targetRef="P03_a_t"/><bpmn:sequenceFlow id="P03_a_f2" sourceRef="P03_a_t" targetRef="P03_a_e"/></bpmn:subProcess><bpmn:sequenceFlow id="P03_sf0" sourceRef="P03_start" targetRef="P03_a"/><bpmn:sequenceFlow id="P03_sf1" sourceRef="P03_a" targetRef="P03_end"/></bpmn:process><bpmn:process id="P04" isExecutable="true"><bpmn:startEvent id="P04_start" name="Start"><bpmn:outgoing>P04_sf0</bpmn:outgoing></bpmn:startEvent><bpmn:endEvent id="P04_end" name="End"><bpmn:incoming>P04_sf1</bpmn:incoming></bpmn:endEvent><bpmn:subProcess id="P04_a" name="Not a process"><bpmn:extensionElements><zeebe:case title="caseTitle" /></bpmn:extensionElements><bpmn:incoming>P04_sf0</bpmn:incoming><bpmn:outgoing>P04_sf1</bpmn:outgoing><bpmn:startEvent id="P04_s" name="Start"><bpmn:outgoing>P04_f</bpmn:outgoing></bpmn:startEvent><bpmn:endEvent id="P04_e" name="End"><bpmn:incoming>P04_f</bpmn:incoming></bpmn:endEvent><bpmn:sequenceFlow id="P04_f" sourceRef="P04_s" targetRef="P04_e"/></bpmn:subProcess><bpmn:sequenceFlow id="P04_sf0" sourceRef="P04_start" targetRef="P04_a"/><bpmn:sequenceFlow id="P04_sf1" sourceRef="P04_a" targetRef="P04_end"/></bpmn:process><bpmn:process id="P05" isExecutable="true"><bpmn:extensionElements><zeebe:case title="caseTitle" /></bpmn:extensionElements><bpmn:startEvent id="P05_start" name="Start"><bpmn:outgoing>P05_sf0</bpmn:outgoing></bpmn:startEvent><bpmn:endEvent id="P05_end" name="End"><bpmn:incoming>P05_sf1</bpmn:incoming></bpmn:endEvent><bpmn:task id="P05_a" name="Task"><bpmn:extensionElements><zeebe:stage /></bpmn:extensionElements><bpmn:incoming>P05_sf0</bpmn:incoming><bpmn:outgoing>P05_sf1</bpmn:outgoing></bpmn:task><bpmn:sequenceFlow id="P05_sf0" sourceRef="P05_start" targetRef="P05_a"/><bpmn:sequenceFlow id="P05_sf1" sourceRef="P05_a" targetRef="P05_end"/></bpmn:process><bpmn:process id="P06" isExecutable="true"><bpmn:extensionElements><zeebe:case title="caseTitle" /></bpmn:extensionElements><bpmn:startEvent id="P06_start" name="Start"><bpmn:outgoing>P06_sf0</bpmn:outgoing></bpmn:startEvent><bpmn:endEvent id="P06_end" name="End"><bpmn:incoming>P06_sf1</bpmn:incoming></bpmn:endEvent><bpmn:subProcess id="P06_a" name="Outer"><bpmn:extensionElements><zeebe:stage /></bpmn:extensionElements><bpmn:incoming>P06_sf0</bpmn:incoming><bpmn:outgoing>P06_sf1</bpmn:outgoing><bpmn:startEvent id="P06_s" name="Start"><bpmn:outgoing>P06_f1</bpmn:outgoing></bpmn:startEvent><bpmn:subProcess id="P06_n" name="Nested"><bpmn:extensionElements><zeebe:stage /></bpmn:extensionElements><bpmn:incoming>P06_f1</bpmn:incoming><bpmn:outgoing>P06_f2</bpmn:outgoing><bpmn:startEvent id="P06_n_s" name="Start"><bpmn:outgoing>P06_n_f1</bpmn:outgoing></bpmn:startEvent><bpmn:task id="P06_n_t" name="Work"><bpmn:incoming>P06_n_f1</bpmn:incoming><bpmn:outgoing>P06_n_f2</bpmn:outgoing></bpmn:task><bpmn:endEvent id="P06_n_e" name="End"><bpmn:incoming>P06_n_f2</bpmn:incoming></bpmn:endEvent><bpmn:sequenceFlow id="P06_n_f1" sourceRef="P06_n_s" targetRef="P06_n_t"/><bpmn:sequenceFlow id="P06_n_f2" sourceRef="P06_n_t" targetRef="P06_n_e"/></bpmn:subProcess><bpmn:endEvent id="P06_e" name="End"><bpmn:incoming>P06_f2</bpmn:incoming></bpmn:endEvent><bpmn:sequenceFlow id="P06_f1" sourceRef="P06_s" targetRef="P06_n"/><bpmn:sequenceFlow id="P06_f2" sourceRef="P06_n" targetRef="P06_e"/></bpmn:subProcess><bpmn:sequenceFlow id="P06_sf0" sourceRef="P06_start" targetRef="P06_a"/><bpmn:sequenceFlow id="P06_sf1" sourceRef="P06_a" targetRef="P06_end"/></bpmn:process><bpmn:process id="P07" isExecutable="true"><bpmn:startEvent id="P07_start" name="Start"><bpmn:outgoing>P07_sf0</bpmn:outgoing></bpmn:startEvent><bpmn:endEvent id="P07_end" name="End"><bpmn:incoming>P07_sf1</bpmn:incoming></bpmn:endEvent><bpmn:subProcess id="P07_a" name="Intake"><bpmn:extensionElements><zeebe:stage /></bpmn:extensionElements><bpmn:incoming>P07_sf0</bpmn:incoming><bpmn:outgoing>P07_sf1</bpmn:outgoing><bpmn:startEvent id="P07_a_s" name="Start"><bpmn:outgoing>P07_a_f1</bpmn:outgoing></bpmn:startEvent><bpmn:task id="P07_a_t" name="Work"><bpmn:incoming>P07_a_f1</bpmn:incoming><bpmn:outgoing>P07_a_f2</bpmn:outgoing></bpmn:task><bpmn:endEvent id="P07_a_e" name="End"><bpmn:incoming>P07_a_f2</bpmn:incoming></bpmn:endEvent><bpmn:sequenceFlow id="P07_a_f1" sourceRef="P07_a_s" targetRef="P07_a_t"/><bpmn:sequenceFlow id="P07_a_f2" sourceRef="P07_a_t" targetRef="P07_a_e"/></bpmn:subProcess><bpmn:sequenceFlow id="P07_sf0" sourceRef="P07_start" targetRef="P07_a"/><bpmn:sequenceFlow id="P07_sf1" sourceRef="P07_a" targetRef="P07_end"/></bpmn:process><bpmn:process id="P08" isExecutable="true"><bpmn:extensionElements><zeebe:case title="caseTitle" /></bpmn:extensionElements><bpmn:startEvent id="P08_start" name="Start"><bpmn:outgoing>P08_sf0</bpmn:outgoing></bpmn:startEvent><bpmn:endEvent id="P08_end" name="End"><bpmn:incoming>P08_sf1</bpmn:incoming></bpmn:endEvent><bpmn:subProcess id="P08_a" name="Intake"><bpmn:extensionElements><zeebe:stage /></bpmn:extensionElements><bpmn:incoming>P08_sf0</bpmn:incoming><bpmn:outgoing>P08_sf1</bpmn:outgoing><bpmn:startEvent id="P08_a_s" name="Start"><bpmn:outgoing>P08_a_f1</bpmn:outgoing></bpmn:startEvent><bpmn:task id="P08_a_t" name="Work"><bpmn:incoming>P08_a_f1</bpmn:incoming><bpmn:outgoing>P08_a_f2</bpmn:outgoing></bpmn:task><bpmn:endEvent id="P08_a_e" name="End"><bpmn:incoming>P08_a_f2</bpmn:incoming></bpmn:endEvent><bpmn:sequenceFlow id="P08_a_f1" sourceRef="P08_a_s" targetRef="P08_a_t"/><bpmn:sequenceFlow id="P08_a_f2" sourceRef="P08_a_t" targetRef="P08_a_e"/></bpmn:subProcess><bpmn:subProcess id="P08_b" name="Withdrawn" triggeredByEvent="true"><bpmn:extensionElements><zeebe:stage /></bpmn:extensionElements><bpmn:startEvent id="P08_b_s" name="Triggered" isInterrupting="true"><bpmn:outgoing>P08_b_f</bpmn:outgoing><bpmn:timerEventDefinition><bpmn:timeDuration>PT1H</bpmn:timeDuration></bpmn:timerEventDefinition></bpmn:startEvent><bpmn:endEvent id="P08_b_e" name="End"><bpmn:incoming>P08_b_f</bpmn:incoming></bpmn:endEvent><bpmn:sequenceFlow id="P08_b_f" sourceRef="P08_b_s" targetRef="P08_b_e"/></bpmn:subProcess><bpmn:sequenceFlow id="P08_sf0" sourceRef="P08_start" targetRef="P08_a"/><bpmn:sequenceFlow id="P08_sf1" sourceRef="P08_a" targetRef="P08_end"/></bpmn:process><bpmn:process id="P09" isExecutable="true"><bpmn:extensionElements><zeebe:case title="caseTitle" /></bpmn:extensionElements><bpmn:startEvent id="P09_start" name="Start"><bpmn:outgoing>P09_sf0</bpmn:outgoing></bpmn:startEvent><bpmn:endEvent id="P09_end" name="End"><bpmn:incoming>P09_sf1</bpmn:incoming></bpmn:endEvent><bpmn:subProcess id="P09_a" name="Intake"><bpmn:extensionElements><zeebe:stage /></bpmn:extensionElements><bpmn:incoming>P09_sf0</bpmn:incoming><bpmn:outgoing>P09_sf1</bpmn:outgoing><bpmn:startEvent id="P09_a_s" name="Start"><bpmn:outgoing>P09_a_f1</bpmn:outgoing></bpmn:startEvent><bpmn:task id="P09_a_t" name="Work"><bpmn:incoming>P09_a_f1</bpmn:incoming><bpmn:outgoing>P09_a_f2</bpmn:outgoing></bpmn:task><bpmn:endEvent id="P09_a_e" name="End"><bpmn:incoming>P09_a_f2</bpmn:incoming></bpmn:endEvent><bpmn:sequenceFlow id="P09_a_f1" sourceRef="P09_a_s" targetRef="P09_a_t"/><bpmn:sequenceFlow id="P09_a_f2" sourceRef="P09_a_t" targetRef="P09_a_e"/></bpmn:subProcess><bpmn:subProcess id="P09_b" name="Withdrawn" triggeredByEvent="true"><bpmn:extensionElements><zeebe:stage alternative="true" /></bpmn:extensionElements><bpmn:startEvent id="P09_b_s" name="Triggered" isInterrupting="false"><bpmn:outgoing>P09_b_f</bpmn:outgoing><bpmn:timerEventDefinition><bpmn:timeDuration>PT1H</bpmn:timeDuration></bpmn:timerEventDefinition></bpmn:startEvent><bpmn:endEvent id="P09_b_e" name="End"><bpmn:incoming>P09_b_f</bpmn:incoming></bpmn:endEvent><bpmn:sequenceFlow id="P09_b_f" sourceRef="P09_b_s" targetRef="P09_b_e"/></bpmn:subProcess><bpmn:sequenceFlow id="P09_sf0" sourceRef="P09_start" targetRef="P09_a"/><bpmn:sequenceFlow id="P09_sf1" sourceRef="P09_a" targetRef="P09_end"/></bpmn:process><bpmn:process id="P10" isExecutable="true"><bpmn:extensionElements><zeebe:case title="caseTitle" /></bpmn:extensionElements><bpmn:startEvent id="P10_start" name="Start"><bpmn:outgoing>P10_sf0</bpmn:outgoing></bpmn:startEvent><bpmn:endEvent id="P10_end" name="End"><bpmn:incoming>P10_sf1</bpmn:incoming></bpmn:endEvent><bpmn:subProcess id="P10_a" name="Intake"><bpmn:extensionElements><zeebe:stage /></bpmn:extensionElements><bpmn:incoming>P10_sf0</bpmn:incoming><bpmn:outgoing>P10_sf1</bpmn:outgoing><bpmn:multiInstanceLoopCharacteristics><bpmn:extensionElements><zeebe:loopCharacteristics inputCollection="=items" /></bpmn:extensionElements></bpmn:multiInstanceLoopCharacteristics><bpmn:startEvent id="P10_a_s" name="Start"><bpmn:outgoing>P10_a_f1</bpmn:outgoing></bpmn:startEvent><bpmn:task id="P10_a_t" name="Work"><bpmn:incoming>P10_a_f1</bpmn:incoming><bpmn:outgoing>P10_a_f2</bpmn:outgoing></bpmn:task><bpmn:endEvent id="P10_a_e" name="End"><bpmn:incoming>P10_a_f2</bpmn:incoming></bpmn:endEvent><bpmn:sequenceFlow id="P10_a_f1" sourceRef="P10_a_s" targetRef="P10_a_t"/><bpmn:sequenceFlow id="P10_a_f2" sourceRef="P10_a_t" targetRef="P10_a_e"/></bpmn:subProcess><bpmn:sequenceFlow id="P10_sf0" sourceRef="P10_start" targetRef="P10_a"/><bpmn:sequenceFlow id="P10_sf1" sourceRef="P10_a" targetRef="P10_end"/></bpmn:process><bpmn:process id="P11" isExecutable="true"><bpmn:extensionElements><zeebe:case title="caseTitle" /></bpmn:extensionElements><bpmn:startEvent id="P11_start" name="Start"><bpmn:outgoing>P11_sf0</bpmn:outgoing></bpmn:startEvent><bpmn:endEvent id="P11_end" name="End"><bpmn:incoming>P11_sf1</bpmn:incoming></bpmn:endEvent><bpmn:subProcess id="P11_a" name="Manual verification"><bpmn:extensionElements><zeebe:stage alternative="true" /></bpmn:extensionElements><bpmn:incoming>P11_sf0</bpmn:incoming><bpmn:outgoing>P11_sf1</bpmn:outgoing><bpmn:startEvent id="P11_a_s" name="Start"><bpmn:outgoing>P11_a_f1</bpmn:outgoing></bpmn:startEvent><bpmn:task id="P11_a_t" name="Work"><bpmn:incoming>P11_a_f1</bpmn:incoming><bpmn:outgoing>P11_a_f2</bpmn:outgoing></bpmn:task><bpmn:endEvent id="P11_a_e" name="End"><bpmn:incoming>P11_a_f2</bpmn:incoming></bpmn:endEvent><bpmn:sequenceFlow id="P11_a_f1" sourceRef="P11_a_s" targetRef="P11_a_t"/><bpmn:sequenceFlow id="P11_a_f2" sourceRef="P11_a_t" targetRef="P11_a_e"/></bpmn:subProcess><bpmn:sequenceFlow id="P11_sf0" sourceRef="P11_start" targetRef="P11_a"/><bpmn:sequenceFlow id="P11_sf1" sourceRef="P11_a" targetRef="P11_end"/></bpmn:process><bpmn:process id="P12" isExecutable="true"><bpmn:extensionElements><zeebe:case title="caseTitle" /></bpmn:extensionElements><bpmn:startEvent id="P12_start" name="Start"><bpmn:outgoing>P12_sf0</bpmn:outgoing></bpmn:startEvent><bpmn:endEvent id="P12_end" name="End"><bpmn:incoming>P12_sf1</bpmn:incoming></bpmn:endEvent><bpmn:subProcess id="P12_a"><bpmn:extensionElements><zeebe:stage /></bpmn:extensionElements><bpmn:incoming>P12_sf0</bpmn:incoming><bpmn:outgoing>P12_sf1</bpmn:outgoing><bpmn:startEvent id="P12_a_s" name="Start"><bpmn:outgoing>P12_a_f1</bpmn:outgoing></bpmn:startEvent><bpmn:task id="P12_a_t" name="Work"><bpmn:incoming>P12_a_f1</bpmn:incoming><bpmn:outgoing>P12_a_f2</bpmn:outgoing></bpmn:task><bpmn:endEvent id="P12_a_e" name="End"><bpmn:incoming>P12_a_f2</bpmn:incoming></bpmn:endEvent><bpmn:sequenceFlow id="P12_a_f1" sourceRef="P12_a_s" targetRef="P12_a_t"/><bpmn:sequenceFlow id="P12_a_f2" sourceRef="P12_a_t" targetRef="P12_a_e"/></bpmn:subProcess><bpmn:sequenceFlow id="P12_sf0" sourceRef="P12_start" targetRef="P12_a"/><bpmn:sequenceFlow id="P12_sf1" sourceRef="P12_a" targetRef="P12_end"/></bpmn:process><bpmn:process id="P13" isExecutable="true"><bpmn:extensionElements><zeebe:case title="caseTitle" /></bpmn:extensionElements><bpmn:startEvent id="P13_start" name="Start"><bpmn:outgoing>P13_f0</bpmn:outgoing></bpmn:startEvent><bpmn:endEvent id="P13_end" name="End"><bpmn:incoming>P13_f5</bpmn:incoming></bpmn:endEvent><bpmn:parallelGateway id="P13_fork" name="Fork"><bpmn:incoming>P13_f0</bpmn:incoming><bpmn:outgoing>P13_f1</bpmn:outgoing><bpmn:outgoing>P13_f2</bpmn:outgoing></bpmn:parallelGateway><bpmn:parallelGateway id="P13_join" name="Join"><bpmn:incoming>P13_f3</bpmn:incoming><bpmn:incoming>P13_f4</bpmn:incoming><bpmn:outgoing>P13_f5</bpmn:outgoing></bpmn:parallelGateway><bpmn:subProcess id="P13_a" name="Stage A"><bpmn:extensionElements><zeebe:stage /></bpmn:extensionElements><bpmn:incoming>P13_f1</bpmn:incoming><bpmn:outgoing>P13_f3</bpmn:outgoing><bpmn:startEvent id="P13_a_s" name="Start"><bpmn:outgoing>P13_a_f1</bpmn:outgoing></bpmn:startEvent><bpmn:task id="P13_a_t" name="Work"><bpmn:incoming>P13_a_f1</bpmn:incoming><bpmn:outgoing>P13_a_f2</bpmn:outgoing></bpmn:task><bpmn:endEvent id="P13_a_e" name="End"><bpmn:incoming>P13_a_f2</bpmn:incoming></bpmn:endEvent><bpmn:sequenceFlow id="P13_a_f1" sourceRef="P13_a_s" targetRef="P13_a_t"/><bpmn:sequenceFlow id="P13_a_f2" sourceRef="P13_a_t" targetRef="P13_a_e"/></bpmn:subProcess><bpmn:subProcess id="P13_b" name="Stage B"><bpmn:extensionElements><zeebe:stage /></bpmn:extensionElements><bpmn:incoming>P13_f2</bpmn:incoming><bpmn:outgoing>P13_f4</bpmn:outgoing><bpmn:startEvent id="P13_b_s" name="Start"><bpmn:outgoing>P13_b_f1</bpmn:outgoing></bpmn:startEvent><bpmn:task id="P13_b_t" name="Work"><bpmn:incoming>P13_b_f1</bpmn:incoming><bpmn:outgoing>P13_b_f2</bpmn:outgoing></bpmn:task><bpmn:endEvent id="P13_b_e" name="End"><bpmn:incoming>P13_b_f2</bpmn:incoming></bpmn:endEvent><bpmn:sequenceFlow id="P13_b_f1" sourceRef="P13_b_s" targetRef="P13_b_t"/><bpmn:sequenceFlow id="P13_b_f2" sourceRef="P13_b_t" targetRef="P13_b_e"/></bpmn:subProcess><bpmn:sequenceFlow id="P13_f0" sourceRef="P13_start" targetRef="P13_fork"/><bpmn:sequenceFlow id="P13_f1" sourceRef="P13_fork" targetRef="P13_a"/><bpmn:sequenceFlow id="P13_f2" sourceRef="P13_fork" targetRef="P13_b"/><bpmn:sequenceFlow id="P13_f3" sourceRef="P13_a" targetRef="P13_join"/><bpmn:sequenceFlow id="P13_f4" sourceRef="P13_b" targetRef="P13_join"/><bpmn:sequenceFlow id="P13_f5" sourceRef="P13_join" targetRef="P13_end"/></bpmn:process><bpmn:process id="P14" isExecutable="true"><bpmn:extensionElements><zeebe:case title="caseTitle" /></bpmn:extensionElements><bpmn:startEvent id="P14_start" name="Start"><bpmn:outgoing>P14_sf0</bpmn:outgoing></bpmn:startEvent><bpmn:endEvent id="P14_end" name="End"><bpmn:incoming>P14_sf2</bpmn:incoming></bpmn:endEvent><bpmn:subProcess id="P14_a" name="Intake"><bpmn:extensionElements><zeebe:stage /></bpmn:extensionElements><bpmn:incoming>P14_sf0</bpmn:incoming><bpmn:outgoing>P14_sf1</bpmn:outgoing><bpmn:startEvent id="P14_a_s" name="Start"><bpmn:outgoing>P14_a_f1</bpmn:outgoing></bpmn:startEvent><bpmn:task id="P14_a_t" name="Work"><bpmn:incoming>P14_a_f1</bpmn:incoming><bpmn:outgoing>P14_a_f2</bpmn:outgoing></bpmn:task><bpmn:endEvent id="P14_a_e" name="End"><bpmn:incoming>P14_a_f2</bpmn:incoming></bpmn:endEvent><bpmn:sequenceFlow id="P14_a_f1" sourceRef="P14_a_s" targetRef="P14_a_t"/><bpmn:sequenceFlow id="P14_a_f2" sourceRef="P14_a_t" targetRef="P14_a_e"/></bpmn:subProcess><bpmn:callActivity id="P14_c" name="Call"><bpmn:extensionElements><zeebe:calledElement processId="other" propagateAllChildVariables="false" /></bpmn:extensionElements><bpmn:incoming>P14_sf1</bpmn:incoming><bpmn:outgoing>P14_sf2</bpmn:outgoing></bpmn:callActivity><bpmn:sequenceFlow id="P14_sf0" sourceRef="P14_start" targetRef="P14_a"/><bpmn:sequenceFlow id="P14_sf1" sourceRef="P14_a" targetRef="P14_c"/><bpmn:sequenceFlow id="P14_sf2" sourceRef="P14_c" targetRef="P14_end"/></bpmn:process><bpmndi:BPMNDiagram id="BPMNDiagram_1"><bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="Collaboration_1"><bpmndi:BPMNShape id="loan-application_part_di" bpmnElement="loan-application_part" isHorizontal="true"><dc:Bounds x="0" y="0" width="2954" height="960"/></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="start_submitted_di" bpmnElement="start_submitted"><dc:Bounds x="90" y="232" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="60" y="272" width="96" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="application-received_di" bpmnElement="application-received" isExpanded="true"><dc:Bounds x="188" y="150" width="360" height="200" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="s1_start_di" bpmnElement="s1_start"><dc:Bounds x="220" y="232" width="36" height="36" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="register_application_di" bpmnElement="register_application"><dc:Bounds x="288" y="210" width="120" height="80" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="s1_end_di" bpmnElement="s1_end"><dc:Bounds x="450" y="232" width="36" height="36" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="merge-documents_di" bpmnElement="merge-documents"><dc:Bounds x="588" y="225" width="50" height="50" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="documents-checked_di" bpmnElement="documents-checked" isExpanded="true"><dc:Bounds x="678" y="150" width="360" height="200" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="s2_start_di" bpmnElement="s2_start"><dc:Bounds x="710" y="232" width="36" height="36" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="check_documents_di" bpmnElement="check_documents"><dc:Bounds x="778" y="210" width="120" height="80" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="s2_end_di" bpmnElement="s2_end"><dc:Bounds x="940" y="232" width="36" height="36" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="credit-assessment_di" bpmnElement="credit-assessment" isExpanded="true"><dc:Bounds x="1098" y="100" width="560" height="300" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="check_credit_score_di" bpmnElement="check_credit_score"><dc:Bounds x="1128" y="150" width="120" height="80" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="verify_income_di" bpmnElement="verify_income"><dc:Bounds x="1278" y="150" width="120" height="80" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="request_additional_documents_di" bpmnElement="request_additional_documents"><dc:Bounds x="1428" y="150" width="120" height="80" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="order_property_valuation_di" bpmnElement="order_property_valuation"><dc:Bounds x="1128" y="280" width="120" height="80" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="credit-assessment-stage-done_di" bpmnElement="credit-assessment-stage-done"><dc:Bounds x="1360" y="382" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="1406" y="420" width="70" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="next-step_di" bpmnElement="next-step"><dc:Bounds x="1818" y="225" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="1813" y="195" width="60" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="underwriter-review_di" bpmnElement="underwriter-review" isExpanded="true"><dc:Bounds x="1928" y="150" width="360" height="200" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="s4_start_di" bpmnElement="s4_start"><dc:Bounds x="1960" y="232" width="36" height="36" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="review_application_di" bpmnElement="review_application"><dc:Bounds x="2028" y="210" width="120" height="80" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="s4_end_di" bpmnElement="s4_end"><dc:Bounds x="2190" y="232" width="36" height="36" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="manual-verification_di" bpmnElement="manual-verification" isExpanded="true"><dc:Bounds x="1928" y="450" width="360" height="200" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="mv_start_di" bpmnElement="mv_start"><dc:Bounds x="1960" y="532" width="36" height="36" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="verify_manually_di" bpmnElement="verify_manually"><dc:Bounds x="2028" y="510" width="120" height="80" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="mv_end_di" bpmnElement="mv_end"><dc:Bounds x="2190" y="532" width="36" height="36" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="note_manual_di" bpmnElement="note_manual"><dc:Bounds x="1928" y="670" width="360" height="40" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="merge-decision_di" bpmnElement="merge-decision"><dc:Bounds x="2348" y="225" width="50" height="50" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="decision_di" bpmnElement="decision" isExpanded="true"><dc:Bounds x="2438" y="150" width="360" height="200" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="s5_start_di" bpmnElement="s5_start"><dc:Bounds x="2470" y="232" width="36" height="36" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="notify_applicant_di" bpmnElement="notify_applicant"><dc:Bounds x="2538" y="210" width="120" height="80" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="s5_end_di" bpmnElement="s5_end"><dc:Bounds x="2700" y="232" width="36" height="36" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="end_closed_di" bpmnElement="end_closed"><dc:Bounds x="2858" y="232" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="2828" y="272" width="96" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="application-withdrawn_di" bpmnElement="application-withdrawn" isExpanded="true"><dc:Bounds x="188" y="750" width="420" height="180" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="w_start_di" bpmnElement="w_start"><dc:Bounds x="220" y="822" width="36" height="36" /><bpmndi:BPMNLabel><dc:Bounds x="190" y="862" width="96" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="thank_customer_di" bpmnElement="thank_customer"><dc:Bounds x="298" y="800" width="120" height="80" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="w_end_di" bpmnElement="w_end"><dc:Bounds x="450" y="822" width="36" height="36" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNShape id="note_withdrawn_di" bpmnElement="note_withdrawn"><dc:Bounds x="648" y="780" width="260" height="60" /></bpmndi:BPMNShape>
-      <bpmndi:BPMNEdge id="f_start_received_di" bpmnElement="f_start_received"><di:waypoint x="126" y="250" /><di:waypoint x="188" y="250" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="s1_f1_di" bpmnElement="s1_f1"><di:waypoint x="256" y="250" /><di:waypoint x="288" y="250" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="s1_f2_di" bpmnElement="s1_f2"><di:waypoint x="408" y="250" /><di:waypoint x="450" y="250" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="f_received_merge_docs_di" bpmnElement="f_received_merge_docs"><di:waypoint x="548" y="250" /><di:waypoint x="588" y="250" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="f_merge_docs_documents_di" bpmnElement="f_merge_docs_documents"><di:waypoint x="638" y="250" /><di:waypoint x="678" y="250" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="s2_f1_di" bpmnElement="s2_f1"><di:waypoint x="746" y="250" /><di:waypoint x="778" y="250" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="s2_f2_di" bpmnElement="s2_f2"><di:waypoint x="898" y="250" /><di:waypoint x="940" y="250" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="f_documents_credit_di" bpmnElement="f_documents_credit"><di:waypoint x="1038" y="250" /><di:waypoint x="1098" y="250" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="f_credit_next_di" bpmnElement="f_credit_next"><di:waypoint x="1658" y="250" /><di:waypoint x="1708" y="250" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="f_done_next_di" bpmnElement="f_done_next"><di:waypoint x="1378" y="418" /><di:waypoint x="1378" y="480" /><di:waypoint x="1733" y="480" /><di:waypoint x="1733" y="275" /></bpmndi:BPMNEdge><bpmndi:BPMNEdge id="f_merge_next_di" bpmnElement="f_merge_next"><di:waypoint x="1758" y="250" /><di:waypoint x="1818" y="250" /></bpmndi:BPMNEdge><bpmndi:BPMNShape id="merge-credit_di" bpmnElement="merge-credit" isMarkerVisible="true"><dc:Bounds x="1708" y="225" width="50" height="50" /><bpmndi:BPMNLabel><dc:Bounds x="1703" y="195" width="60" height="27" /></bpmndi:BPMNLabel></bpmndi:BPMNShape>
-      <bpmndi:BPMNEdge id="f_next_review_di" bpmnElement="f_next_review"><di:waypoint x="1868" y="250" /><di:waypoint x="1928" y="250" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="f_next_manual_di" bpmnElement="f_next_manual"><di:waypoint x="1843" y="275" /><di:waypoint x="1843" y="550" /><di:waypoint x="1928" y="550" /><bpmndi:BPMNLabel><dc:Bounds x="1853" y="520" width="90" height="40" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="f_next_merge_docs_di" bpmnElement="f_next_merge_docs"><di:waypoint x="1843" y="225" /><di:waypoint x="1843" y="60" /><di:waypoint x="613" y="60" /><di:waypoint x="613" y="225" /><bpmndi:BPMNLabel><dc:Bounds x="1038" y="30" width="100" height="14" /></bpmndi:BPMNLabel></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="s4_f1_di" bpmnElement="s4_f1"><di:waypoint x="1996" y="250" /><di:waypoint x="2028" y="250" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="s4_f2_di" bpmnElement="s4_f2"><di:waypoint x="2148" y="250" /><di:waypoint x="2190" y="250" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="mv_f1_di" bpmnElement="mv_f1"><di:waypoint x="1996" y="550" /><di:waypoint x="2028" y="550" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="mv_f2_di" bpmnElement="mv_f2"><di:waypoint x="2148" y="550" /><di:waypoint x="2190" y="550" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="f_review_merge_decision_di" bpmnElement="f_review_merge_decision"><di:waypoint x="2288" y="250" /><di:waypoint x="2348" y="250" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="f_manual_merge_decision_di" bpmnElement="f_manual_merge_decision"><di:waypoint x="2288" y="550" /><di:waypoint x="2373" y="550" /><di:waypoint x="2373" y="275" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="f_merge_decision_decision_di" bpmnElement="f_merge_decision_decision"><di:waypoint x="2398" y="250" /><di:waypoint x="2438" y="250" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="s5_f1_di" bpmnElement="s5_f1"><di:waypoint x="2506" y="250" /><di:waypoint x="2538" y="250" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="s5_f2_di" bpmnElement="s5_f2"><di:waypoint x="2658" y="250" /><di:waypoint x="2700" y="250" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="f_decision_end_di" bpmnElement="f_decision_end"><di:waypoint x="2798" y="250" /><di:waypoint x="2858" y="250" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="w_f1_di" bpmnElement="w_f1"><di:waypoint x="256" y="840" /><di:waypoint x="298" y="840" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="w_f2_di" bpmnElement="w_f2"><di:waypoint x="418" y="840" /><di:waypoint x="450" y="840" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="assoc_withdrawn_di" bpmnElement="assoc_withdrawn"><di:waypoint x="648" y="810" /><di:waypoint x="608" y="840" /></bpmndi:BPMNEdge>
-      <bpmndi:BPMNEdge id="assoc_manual_di" bpmnElement="assoc_manual"><di:waypoint x="2108" y="670" /><di:waypoint x="2108" y="650" /></bpmndi:BPMNEdge>
-    <bpmndi:BPMNShape id="P02_part_di" bpmnElement="P02_part" isHorizontal="true"><dc:Bounds x="0" y="980" width="426" height="140"/></bpmndi:BPMNShape>
+<bpmn:collaboration id="Collaboration_1"><bpmn:participant id="P01_part" name="01 Valid case" processRef="P01"/><bpmn:participant id="P02_part" name="02 Case: blank title" processRef="P02"/><bpmn:participant id="P03_part" name="03 Case: title is an expression" processRef="P03"/><bpmn:participant id="P04_part" name="04 Case marker on a sub-process" processRef="P04"/><bpmn:participant id="P05_part" name="05 Stage on a task" processRef="P05"/><bpmn:participant id="P06_part" name="06 Nested stage" processRef="P06"/><bpmn:participant id="P07_part" name="07 Stage without case marker" processRef="P07"/><bpmn:participant id="P08_part" name="08 Event sub-process stage, not alternative" processRef="P08"/><bpmn:participant id="P09_part" name="09 Non-interrupting event sub-process stage" processRef="P09"/><bpmn:participant id="P10_part" name="10 Multi-instance stage" processRef="P10"/><bpmn:participant id="P11_part" name="11 Every path through an alternative stage" processRef="P11"/><bpmn:participant id="P12_part" name="12 Stage without a name" processRef="P12"/><bpmn:participant id="P13_part" name="13 Parallel stages" processRef="P13"/><bpmn:participant id="P14_part" name="14 Call activity in a case" processRef="P14"/></bpmn:collaboration><bpmn:process id="P01" isExecutable="true"><bpmn:extensionElements><zeebe:case title="caseTitle" /></bpmn:extensionElements><bpmn:startEvent id="P01_start" name="Start"><bpmn:outgoing>P01_sf0</bpmn:outgoing></bpmn:startEvent><bpmn:endEvent id="P01_end" name="End"><bpmn:incoming>P01_sf1</bpmn:incoming></bpmn:endEvent><bpmn:subProcess id="P01_a" name="Intake"><bpmn:extensionElements><zeebe:stage /></bpmn:extensionElements><bpmn:incoming>P01_sf0</bpmn:incoming><bpmn:outgoing>P01_sf1</bpmn:outgoing><bpmn:startEvent id="P01_a_s" name="Start"><bpmn:outgoing>P01_a_f1</bpmn:outgoing></bpmn:startEvent><bpmn:task id="P01_a_t" name="Work"><bpmn:incoming>P01_a_f1</bpmn:incoming><bpmn:outgoing>P01_a_f2</bpmn:outgoing></bpmn:task><bpmn:endEvent id="P01_a_e" name="End"><bpmn:incoming>P01_a_f2</bpmn:incoming></bpmn:endEvent><bpmn:sequenceFlow id="P01_a_f1" sourceRef="P01_a_s" targetRef="P01_a_t"/><bpmn:sequenceFlow id="P01_a_f2" sourceRef="P01_a_t" targetRef="P01_a_e"/></bpmn:subProcess><bpmn:sequenceFlow id="P01_sf0" sourceRef="P01_start" targetRef="P01_a"/><bpmn:sequenceFlow id="P01_sf1" sourceRef="P01_a" targetRef="P01_end"/></bpmn:process><bpmn:process id="P02" isExecutable="true"><bpmn:extensionElements><zeebe:case /></bpmn:extensionElements><bpmn:startEvent id="P02_start" name="Start"><bpmn:outgoing>P02_sf0</bpmn:outgoing></bpmn:startEvent><bpmn:endEvent id="P02_end" name="End"><bpmn:incoming>P02_sf1</bpmn:incoming></bpmn:endEvent><bpmn:subProcess id="P02_a" name="Intake"><bpmn:extensionElements><zeebe:stage /></bpmn:extensionElements><bpmn:incoming>P02_sf0</bpmn:incoming><bpmn:outgoing>P02_sf1</bpmn:outgoing><bpmn:startEvent id="P02_a_s" name="Start"><bpmn:outgoing>P02_a_f1</bpmn:outgoing></bpmn:startEvent><bpmn:task id="P02_a_t" name="Work"><bpmn:incoming>P02_a_f1</bpmn:incoming><bpmn:outgoing>P02_a_f2</bpmn:outgoing></bpmn:task><bpmn:endEvent id="P02_a_e" name="End"><bpmn:incoming>P02_a_f2</bpmn:incoming></bpmn:endEvent><bpmn:sequenceFlow id="P02_a_f1" sourceRef="P02_a_s" targetRef="P02_a_t"/><bpmn:sequenceFlow id="P02_a_f2" sourceRef="P02_a_t" targetRef="P02_a_e"/></bpmn:subProcess><bpmn:sequenceFlow id="P02_sf0" sourceRef="P02_start" targetRef="P02_a"/><bpmn:sequenceFlow id="P02_sf1" sourceRef="P02_a" targetRef="P02_end"/></bpmn:process><bpmn:process id="P03" isExecutable="true"><bpmn:extensionElements><zeebe:case title="=caseTitle" /></bpmn:extensionElements><bpmn:startEvent id="P03_start" name="Start"><bpmn:outgoing>P03_sf0</bpmn:outgoing></bpmn:startEvent><bpmn:endEvent id="P03_end" name="End"><bpmn:incoming>P03_sf1</bpmn:incoming></bpmn:endEvent><bpmn:subProcess id="P03_a" name="Intake"><bpmn:extensionElements><zeebe:stage /></bpmn:extensionElements><bpmn:incoming>P03_sf0</bpmn:incoming><bpmn:outgoing>P03_sf1</bpmn:outgoing><bpmn:startEvent id="P03_a_s" name="Start"><bpmn:outgoing>P03_a_f1</bpmn:outgoing></bpmn:startEvent><bpmn:task id="P03_a_t" name="Work"><bpmn:incoming>P03_a_f1</bpmn:incoming><bpmn:outgoing>P03_a_f2</bpmn:outgoing></bpmn:task><bpmn:endEvent id="P03_a_e" name="End"><bpmn:incoming>P03_a_f2</bpmn:incoming></bpmn:endEvent><bpmn:sequenceFlow id="P03_a_f1" sourceRef="P03_a_s" targetRef="P03_a_t"/><bpmn:sequenceFlow id="P03_a_f2" sourceRef="P03_a_t" targetRef="P03_a_e"/></bpmn:subProcess><bpmn:sequenceFlow id="P03_sf0" sourceRef="P03_start" targetRef="P03_a"/><bpmn:sequenceFlow id="P03_sf1" sourceRef="P03_a" targetRef="P03_end"/></bpmn:process><bpmn:process id="P04" isExecutable="true"><bpmn:startEvent id="P04_start" name="Start"><bpmn:outgoing>P04_sf0</bpmn:outgoing></bpmn:startEvent><bpmn:endEvent id="P04_end" name="End"><bpmn:incoming>P04_sf1</bpmn:incoming></bpmn:endEvent><bpmn:subProcess id="P04_a" name="Not a process"><bpmn:extensionElements><zeebe:case title="caseTitle" /></bpmn:extensionElements><bpmn:incoming>P04_sf0</bpmn:incoming><bpmn:outgoing>P04_sf1</bpmn:outgoing><bpmn:startEvent id="P04_s" name="Start"><bpmn:outgoing>P04_f</bpmn:outgoing></bpmn:startEvent><bpmn:endEvent id="P04_e" name="End"><bpmn:incoming>P04_f</bpmn:incoming></bpmn:endEvent><bpmn:sequenceFlow id="P04_f" sourceRef="P04_s" targetRef="P04_e"/></bpmn:subProcess><bpmn:sequenceFlow id="P04_sf0" sourceRef="P04_start" targetRef="P04_a"/><bpmn:sequenceFlow id="P04_sf1" sourceRef="P04_a" targetRef="P04_end"/></bpmn:process><bpmn:process id="P05" isExecutable="true"><bpmn:extensionElements><zeebe:case title="caseTitle" /></bpmn:extensionElements><bpmn:startEvent id="P05_start" name="Start"><bpmn:outgoing>P05_sf0</bpmn:outgoing></bpmn:startEvent><bpmn:endEvent id="P05_end" name="End"><bpmn:incoming>P05_sf1</bpmn:incoming></bpmn:endEvent><bpmn:task id="P05_a" name="Task"><bpmn:extensionElements><zeebe:stage /></bpmn:extensionElements><bpmn:incoming>P05_sf0</bpmn:incoming><bpmn:outgoing>P05_sf1</bpmn:outgoing></bpmn:task><bpmn:sequenceFlow id="P05_sf0" sourceRef="P05_start" targetRef="P05_a"/><bpmn:sequenceFlow id="P05_sf1" sourceRef="P05_a" targetRef="P05_end"/></bpmn:process><bpmn:process id="P06" isExecutable="true"><bpmn:extensionElements><zeebe:case title="caseTitle" /></bpmn:extensionElements><bpmn:startEvent id="P06_start" name="Start"><bpmn:outgoing>P06_sf0</bpmn:outgoing></bpmn:startEvent><bpmn:endEvent id="P06_end" name="End"><bpmn:incoming>P06_sf1</bpmn:incoming></bpmn:endEvent><bpmn:subProcess id="P06_a" name="Outer"><bpmn:extensionElements><zeebe:stage /></bpmn:extensionElements><bpmn:incoming>P06_sf0</bpmn:incoming><bpmn:outgoing>P06_sf1</bpmn:outgoing><bpmn:startEvent id="P06_s" name="Start"><bpmn:outgoing>P06_f1</bpmn:outgoing></bpmn:startEvent><bpmn:subProcess id="P06_n" name="Nested"><bpmn:extensionElements><zeebe:stage /></bpmn:extensionElements><bpmn:incoming>P06_f1</bpmn:incoming><bpmn:outgoing>P06_f2</bpmn:outgoing><bpmn:startEvent id="P06_n_s" name="Start"><bpmn:outgoing>P06_n_f1</bpmn:outgoing></bpmn:startEvent><bpmn:task id="P06_n_t" name="Work"><bpmn:incoming>P06_n_f1</bpmn:incoming><bpmn:outgoing>P06_n_f2</bpmn:outgoing></bpmn:task><bpmn:endEvent id="P06_n_e" name="End"><bpmn:incoming>P06_n_f2</bpmn:incoming></bpmn:endEvent><bpmn:sequenceFlow id="P06_n_f1" sourceRef="P06_n_s" targetRef="P06_n_t"/><bpmn:sequenceFlow id="P06_n_f2" sourceRef="P06_n_t" targetRef="P06_n_e"/></bpmn:subProcess><bpmn:endEvent id="P06_e" name="End"><bpmn:incoming>P06_f2</bpmn:incoming></bpmn:endEvent><bpmn:sequenceFlow id="P06_f1" sourceRef="P06_s" targetRef="P06_n"/><bpmn:sequenceFlow id="P06_f2" sourceRef="P06_n" targetRef="P06_e"/></bpmn:subProcess><bpmn:sequenceFlow id="P06_sf0" sourceRef="P06_start" targetRef="P06_a"/><bpmn:sequenceFlow id="P06_sf1" sourceRef="P06_a" targetRef="P06_end"/></bpmn:process><bpmn:process id="P07" isExecutable="true"><bpmn:startEvent id="P07_start" name="Start"><bpmn:outgoing>P07_sf0</bpmn:outgoing></bpmn:startEvent><bpmn:endEvent id="P07_end" name="End"><bpmn:incoming>P07_sf1</bpmn:incoming></bpmn:endEvent><bpmn:subProcess id="P07_a" name="Intake"><bpmn:extensionElements><zeebe:stage /></bpmn:extensionElements><bpmn:incoming>P07_sf0</bpmn:incoming><bpmn:outgoing>P07_sf1</bpmn:outgoing><bpmn:startEvent id="P07_a_s" name="Start"><bpmn:outgoing>P07_a_f1</bpmn:outgoing></bpmn:startEvent><bpmn:task id="P07_a_t" name="Work"><bpmn:incoming>P07_a_f1</bpmn:incoming><bpmn:outgoing>P07_a_f2</bpmn:outgoing></bpmn:task><bpmn:endEvent id="P07_a_e" name="End"><bpmn:incoming>P07_a_f2</bpmn:incoming></bpmn:endEvent><bpmn:sequenceFlow id="P07_a_f1" sourceRef="P07_a_s" targetRef="P07_a_t"/><bpmn:sequenceFlow id="P07_a_f2" sourceRef="P07_a_t" targetRef="P07_a_e"/></bpmn:subProcess><bpmn:sequenceFlow id="P07_sf0" sourceRef="P07_start" targetRef="P07_a"/><bpmn:sequenceFlow id="P07_sf1" sourceRef="P07_a" targetRef="P07_end"/></bpmn:process><bpmn:process id="P08" isExecutable="true"><bpmn:extensionElements><zeebe:case title="caseTitle" /></bpmn:extensionElements><bpmn:startEvent id="P08_start" name="Start"><bpmn:outgoing>P08_sf0</bpmn:outgoing></bpmn:startEvent><bpmn:endEvent id="P08_end" name="End"><bpmn:incoming>P08_sf1</bpmn:incoming></bpmn:endEvent><bpmn:subProcess id="P08_a" name="Intake"><bpmn:extensionElements><zeebe:stage /></bpmn:extensionElements><bpmn:incoming>P08_sf0</bpmn:incoming><bpmn:outgoing>P08_sf1</bpmn:outgoing><bpmn:startEvent id="P08_a_s" name="Start"><bpmn:outgoing>P08_a_f1</bpmn:outgoing></bpmn:startEvent><bpmn:task id="P08_a_t" name="Work"><bpmn:incoming>P08_a_f1</bpmn:incoming><bpmn:outgoing>P08_a_f2</bpmn:outgoing></bpmn:task><bpmn:endEvent id="P08_a_e" name="End"><bpmn:incoming>P08_a_f2</bpmn:incoming></bpmn:endEvent><bpmn:sequenceFlow id="P08_a_f1" sourceRef="P08_a_s" targetRef="P08_a_t"/><bpmn:sequenceFlow id="P08_a_f2" sourceRef="P08_a_t" targetRef="P08_a_e"/></bpmn:subProcess><bpmn:subProcess id="P08_b" name="Withdrawn" triggeredByEvent="true"><bpmn:extensionElements><zeebe:stage /></bpmn:extensionElements><bpmn:startEvent id="P08_b_s" name="Triggered" isInterrupting="true"><bpmn:outgoing>P08_b_f</bpmn:outgoing><bpmn:timerEventDefinition><bpmn:timeDuration>PT1H</bpmn:timeDuration></bpmn:timerEventDefinition></bpmn:startEvent><bpmn:endEvent id="P08_b_e" name="End"><bpmn:incoming>P08_b_f</bpmn:incoming></bpmn:endEvent><bpmn:sequenceFlow id="P08_b_f" sourceRef="P08_b_s" targetRef="P08_b_e"/></bpmn:subProcess><bpmn:sequenceFlow id="P08_sf0" sourceRef="P08_start" targetRef="P08_a"/><bpmn:sequenceFlow id="P08_sf1" sourceRef="P08_a" targetRef="P08_end"/></bpmn:process><bpmn:process id="P09" isExecutable="true"><bpmn:extensionElements><zeebe:case title="caseTitle" /></bpmn:extensionElements><bpmn:startEvent id="P09_start" name="Start"><bpmn:outgoing>P09_sf0</bpmn:outgoing></bpmn:startEvent><bpmn:endEvent id="P09_end" name="End"><bpmn:incoming>P09_sf1</bpmn:incoming></bpmn:endEvent><bpmn:subProcess id="P09_a" name="Intake"><bpmn:extensionElements><zeebe:stage /></bpmn:extensionElements><bpmn:incoming>P09_sf0</bpmn:incoming><bpmn:outgoing>P09_sf1</bpmn:outgoing><bpmn:startEvent id="P09_a_s" name="Start"><bpmn:outgoing>P09_a_f1</bpmn:outgoing></bpmn:startEvent><bpmn:task id="P09_a_t" name="Work"><bpmn:incoming>P09_a_f1</bpmn:incoming><bpmn:outgoing>P09_a_f2</bpmn:outgoing></bpmn:task><bpmn:endEvent id="P09_a_e" name="End"><bpmn:incoming>P09_a_f2</bpmn:incoming></bpmn:endEvent><bpmn:sequenceFlow id="P09_a_f1" sourceRef="P09_a_s" targetRef="P09_a_t"/><bpmn:sequenceFlow id="P09_a_f2" sourceRef="P09_a_t" targetRef="P09_a_e"/></bpmn:subProcess><bpmn:subProcess id="P09_b" name="Withdrawn" triggeredByEvent="true"><bpmn:extensionElements><zeebe:stage alternative="true" /></bpmn:extensionElements><bpmn:startEvent id="P09_b_s" name="Triggered" isInterrupting="false"><bpmn:outgoing>P09_b_f</bpmn:outgoing><bpmn:timerEventDefinition><bpmn:timeDuration>PT1H</bpmn:timeDuration></bpmn:timerEventDefinition></bpmn:startEvent><bpmn:endEvent id="P09_b_e" name="End"><bpmn:incoming>P09_b_f</bpmn:incoming></bpmn:endEvent><bpmn:sequenceFlow id="P09_b_f" sourceRef="P09_b_s" targetRef="P09_b_e"/></bpmn:subProcess><bpmn:sequenceFlow id="P09_sf0" sourceRef="P09_start" targetRef="P09_a"/><bpmn:sequenceFlow id="P09_sf1" sourceRef="P09_a" targetRef="P09_end"/></bpmn:process><bpmn:process id="P10" isExecutable="true"><bpmn:extensionElements><zeebe:case title="caseTitle" /></bpmn:extensionElements><bpmn:startEvent id="P10_start" name="Start"><bpmn:outgoing>P10_sf0</bpmn:outgoing></bpmn:startEvent><bpmn:endEvent id="P10_end" name="End"><bpmn:incoming>P10_sf1</bpmn:incoming></bpmn:endEvent><bpmn:subProcess id="P10_a" name="Intake"><bpmn:extensionElements><zeebe:stage /></bpmn:extensionElements><bpmn:incoming>P10_sf0</bpmn:incoming><bpmn:outgoing>P10_sf1</bpmn:outgoing><bpmn:multiInstanceLoopCharacteristics><bpmn:extensionElements><zeebe:loopCharacteristics inputCollection="=items" /></bpmn:extensionElements></bpmn:multiInstanceLoopCharacteristics><bpmn:startEvent id="P10_a_s" name="Start"><bpmn:outgoing>P10_a_f1</bpmn:outgoing></bpmn:startEvent><bpmn:task id="P10_a_t" name="Work"><bpmn:incoming>P10_a_f1</bpmn:incoming><bpmn:outgoing>P10_a_f2</bpmn:outgoing></bpmn:task><bpmn:endEvent id="P10_a_e" name="End"><bpmn:incoming>P10_a_f2</bpmn:incoming></bpmn:endEvent><bpmn:sequenceFlow id="P10_a_f1" sourceRef="P10_a_s" targetRef="P10_a_t"/><bpmn:sequenceFlow id="P10_a_f2" sourceRef="P10_a_t" targetRef="P10_a_e"/></bpmn:subProcess><bpmn:sequenceFlow id="P10_sf0" sourceRef="P10_start" targetRef="P10_a"/><bpmn:sequenceFlow id="P10_sf1" sourceRef="P10_a" targetRef="P10_end"/></bpmn:process><bpmn:process id="P11" isExecutable="true"><bpmn:extensionElements><zeebe:case title="caseTitle" /></bpmn:extensionElements><bpmn:startEvent id="P11_start" name="Start"><bpmn:outgoing>P11_sf0</bpmn:outgoing></bpmn:startEvent><bpmn:endEvent id="P11_end" name="End"><bpmn:incoming>P11_sf1</bpmn:incoming></bpmn:endEvent><bpmn:subProcess id="P11_a" name="Manual verification"><bpmn:extensionElements><zeebe:stage alternative="true" /></bpmn:extensionElements><bpmn:incoming>P11_sf0</bpmn:incoming><bpmn:outgoing>P11_sf1</bpmn:outgoing><bpmn:startEvent id="P11_a_s" name="Start"><bpmn:outgoing>P11_a_f1</bpmn:outgoing></bpmn:startEvent><bpmn:task id="P11_a_t" name="Work"><bpmn:incoming>P11_a_f1</bpmn:incoming><bpmn:outgoing>P11_a_f2</bpmn:outgoing></bpmn:task><bpmn:endEvent id="P11_a_e" name="End"><bpmn:incoming>P11_a_f2</bpmn:incoming></bpmn:endEvent><bpmn:sequenceFlow id="P11_a_f1" sourceRef="P11_a_s" targetRef="P11_a_t"/><bpmn:sequenceFlow id="P11_a_f2" sourceRef="P11_a_t" targetRef="P11_a_e"/></bpmn:subProcess><bpmn:sequenceFlow id="P11_sf0" sourceRef="P11_start" targetRef="P11_a"/><bpmn:sequenceFlow id="P11_sf1" sourceRef="P11_a" targetRef="P11_end"/></bpmn:process><bpmn:process id="P12" isExecutable="true"><bpmn:extensionElements><zeebe:case title="caseTitle" /></bpmn:extensionElements><bpmn:startEvent id="P12_start" name="Start"><bpmn:outgoing>P12_sf0</bpmn:outgoing></bpmn:startEvent><bpmn:endEvent id="P12_end" name="End"><bpmn:incoming>P12_sf1</bpmn:incoming></bpmn:endEvent><bpmn:subProcess id="P12_a"><bpmn:extensionElements><zeebe:stage /></bpmn:extensionElements><bpmn:incoming>P12_sf0</bpmn:incoming><bpmn:outgoing>P12_sf1</bpmn:outgoing><bpmn:startEvent id="P12_a_s" name="Start"><bpmn:outgoing>P12_a_f1</bpmn:outgoing></bpmn:startEvent><bpmn:task id="P12_a_t" name="Work"><bpmn:incoming>P12_a_f1</bpmn:incoming><bpmn:outgoing>P12_a_f2</bpmn:outgoing></bpmn:task><bpmn:endEvent id="P12_a_e" name="End"><bpmn:incoming>P12_a_f2</bpmn:incoming></bpmn:endEvent><bpmn:sequenceFlow id="P12_a_f1" sourceRef="P12_a_s" targetRef="P12_a_t"/><bpmn:sequenceFlow id="P12_a_f2" sourceRef="P12_a_t" targetRef="P12_a_e"/></bpmn:subProcess><bpmn:sequenceFlow id="P12_sf0" sourceRef="P12_start" targetRef="P12_a"/><bpmn:sequenceFlow id="P12_sf1" sourceRef="P12_a" targetRef="P12_end"/></bpmn:process><bpmn:process id="P13" isExecutable="true"><bpmn:extensionElements><zeebe:case title="caseTitle" /></bpmn:extensionElements><bpmn:startEvent id="P13_start" name="Start"><bpmn:outgoing>P13_f0</bpmn:outgoing></bpmn:startEvent><bpmn:endEvent id="P13_end" name="End"><bpmn:incoming>P13_f5</bpmn:incoming></bpmn:endEvent><bpmn:parallelGateway id="P13_fork" name="Fork"><bpmn:incoming>P13_f0</bpmn:incoming><bpmn:outgoing>P13_f1</bpmn:outgoing><bpmn:outgoing>P13_f2</bpmn:outgoing></bpmn:parallelGateway><bpmn:parallelGateway id="P13_join" name="Join"><bpmn:incoming>P13_f3</bpmn:incoming><bpmn:incoming>P13_f4</bpmn:incoming><bpmn:outgoing>P13_f5</bpmn:outgoing></bpmn:parallelGateway><bpmn:subProcess id="P13_a" name="Stage A"><bpmn:extensionElements><zeebe:stage /></bpmn:extensionElements><bpmn:incoming>P13_f1</bpmn:incoming><bpmn:outgoing>P13_f3</bpmn:outgoing><bpmn:startEvent id="P13_a_s" name="Start"><bpmn:outgoing>P13_a_f1</bpmn:outgoing></bpmn:startEvent><bpmn:task id="P13_a_t" name="Work"><bpmn:incoming>P13_a_f1</bpmn:incoming><bpmn:outgoing>P13_a_f2</bpmn:outgoing></bpmn:task><bpmn:endEvent id="P13_a_e" name="End"><bpmn:incoming>P13_a_f2</bpmn:incoming></bpmn:endEvent><bpmn:sequenceFlow id="P13_a_f1" sourceRef="P13_a_s" targetRef="P13_a_t"/><bpmn:sequenceFlow id="P13_a_f2" sourceRef="P13_a_t" targetRef="P13_a_e"/></bpmn:subProcess><bpmn:subProcess id="P13_b" name="Stage B"><bpmn:extensionElements><zeebe:stage /></bpmn:extensionElements><bpmn:incoming>P13_f2</bpmn:incoming><bpmn:outgoing>P13_f4</bpmn:outgoing><bpmn:startEvent id="P13_b_s" name="Start"><bpmn:outgoing>P13_b_f1</bpmn:outgoing></bpmn:startEvent><bpmn:task id="P13_b_t" name="Work"><bpmn:incoming>P13_b_f1</bpmn:incoming><bpmn:outgoing>P13_b_f2</bpmn:outgoing></bpmn:task><bpmn:endEvent id="P13_b_e" name="End"><bpmn:incoming>P13_b_f2</bpmn:incoming></bpmn:endEvent><bpmn:sequenceFlow id="P13_b_f1" sourceRef="P13_b_s" targetRef="P13_b_t"/><bpmn:sequenceFlow id="P13_b_f2" sourceRef="P13_b_t" targetRef="P13_b_e"/></bpmn:subProcess><bpmn:sequenceFlow id="P13_f0" sourceRef="P13_start" targetRef="P13_fork"/><bpmn:sequenceFlow id="P13_f1" sourceRef="P13_fork" targetRef="P13_a"/><bpmn:sequenceFlow id="P13_f2" sourceRef="P13_fork" targetRef="P13_b"/><bpmn:sequenceFlow id="P13_f3" sourceRef="P13_a" targetRef="P13_join"/><bpmn:sequenceFlow id="P13_f4" sourceRef="P13_b" targetRef="P13_join"/><bpmn:sequenceFlow id="P13_f5" sourceRef="P13_join" targetRef="P13_end"/></bpmn:process><bpmn:process id="P14" isExecutable="true"><bpmn:extensionElements><zeebe:case title="caseTitle" /></bpmn:extensionElements><bpmn:startEvent id="P14_start" name="Start"><bpmn:outgoing>P14_sf0</bpmn:outgoing></bpmn:startEvent><bpmn:endEvent id="P14_end" name="End"><bpmn:incoming>P14_sf2</bpmn:incoming></bpmn:endEvent><bpmn:subProcess id="P14_a" name="Intake"><bpmn:extensionElements><zeebe:stage /></bpmn:extensionElements><bpmn:incoming>P14_sf0</bpmn:incoming><bpmn:outgoing>P14_sf1</bpmn:outgoing><bpmn:startEvent id="P14_a_s" name="Start"><bpmn:outgoing>P14_a_f1</bpmn:outgoing></bpmn:startEvent><bpmn:task id="P14_a_t" name="Work"><bpmn:incoming>P14_a_f1</bpmn:incoming><bpmn:outgoing>P14_a_f2</bpmn:outgoing></bpmn:task><bpmn:endEvent id="P14_a_e" name="End"><bpmn:incoming>P14_a_f2</bpmn:incoming></bpmn:endEvent><bpmn:sequenceFlow id="P14_a_f1" sourceRef="P14_a_s" targetRef="P14_a_t"/><bpmn:sequenceFlow id="P14_a_f2" sourceRef="P14_a_t" targetRef="P14_a_e"/></bpmn:subProcess><bpmn:callActivity id="P14_c" name="Call"><bpmn:extensionElements><zeebe:calledElement processId="other" propagateAllChildVariables="false" /></bpmn:extensionElements><bpmn:incoming>P14_sf1</bpmn:incoming><bpmn:outgoing>P14_sf2</bpmn:outgoing></bpmn:callActivity><bpmn:sequenceFlow id="P14_sf0" sourceRef="P14_start" targetRef="P14_a"/><bpmn:sequenceFlow id="P14_sf1" sourceRef="P14_a" targetRef="P14_c"/><bpmn:sequenceFlow id="P14_sf2" sourceRef="P14_c" targetRef="P14_end"/></bpmn:process><bpmndi:BPMNDiagram id="BPMNDiagram_1"><bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="Collaboration_1"><bpmndi:BPMNShape id="P01_part_di" bpmnElement="P01_part" isHorizontal="true"><dc:Bounds x="0" y="0" width="426" height="140"/></bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P01_start_di" bpmnElement="P01_start">
+        <dc:Bounds x="60" y="52" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P01_a_di" bpmnElement="P01_a">
+        <dc:Bounds x="178" y="30" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P01_end_di" bpmnElement="P01_end">
+        <dc:Bounds x="360" y="52" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="P01_sf0_di" bpmnElement="P01_sf0">
+        <di:waypoint x="96" y="70" />
+        <di:waypoint x="178" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="P01_sf1_di" bpmnElement="P01_sf1">
+        <di:waypoint x="278" y="70" />
+        <di:waypoint x="360" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="P01_a_s_di" bpmnElement="P01_a_s">
+        <dc:Bounds x="60" y="52" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P01_a_t_di" bpmnElement="P01_a_t">
+        <dc:Bounds x="178" y="30" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="P01_a_e_di" bpmnElement="P01_a_e">
+        <dc:Bounds x="360" y="52" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="P01_a_f1_di" bpmnElement="P01_a_f1">
+        <di:waypoint x="96" y="70" />
+        <di:waypoint x="178" y="70" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="P01_a_f2_di" bpmnElement="P01_a_f2">
+        <di:waypoint x="278" y="70" />
+        <di:waypoint x="360" y="70" />
+      </bpmndi:BPMNEdge>
+    <bpmndi:BPMNShape id="P02_part_di" bpmnElement="P02_part" isHorizontal="true"><dc:Bounds x="0" y="160" width="426" height="140"/></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P02_start_di" bpmnElement="P02_start">
-        <dc:Bounds x="60" y="1032" width="36" height="36" />
+        <dc:Bounds x="60" y="212" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P02_a_di" bpmnElement="P02_a">
-        <dc:Bounds x="178" y="1010" width="100" height="80" />
+        <dc:Bounds x="178" y="190" width="100" height="80" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P02_end_di" bpmnElement="P02_end">
-        <dc:Bounds x="360" y="1032" width="36" height="36" />
+        <dc:Bounds x="360" y="212" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="P02_sf0_di" bpmnElement="P02_sf0">
-        <di:waypoint x="96" y="1050" />
-        <di:waypoint x="178" y="1050" />
+        <di:waypoint x="96" y="230" />
+        <di:waypoint x="178" y="230" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="P02_sf1_di" bpmnElement="P02_sf1">
-        <di:waypoint x="278" y="1050" />
-        <di:waypoint x="360" y="1050" />
+        <di:waypoint x="278" y="230" />
+        <di:waypoint x="360" y="230" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNShape id="P02_a_s_di" bpmnElement="P02_a_s">
-        <dc:Bounds x="60" y="1032" width="36" height="36" />
+        <dc:Bounds x="60" y="212" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P02_a_t_di" bpmnElement="P02_a_t">
-        <dc:Bounds x="178" y="1010" width="100" height="80" />
+        <dc:Bounds x="178" y="190" width="100" height="80" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P02_a_e_di" bpmnElement="P02_a_e">
-        <dc:Bounds x="360" y="1032" width="36" height="36" />
+        <dc:Bounds x="360" y="212" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="P02_a_f1_di" bpmnElement="P02_a_f1">
-        <di:waypoint x="96" y="1050" />
-        <di:waypoint x="178" y="1050" />
+        <di:waypoint x="96" y="230" />
+        <di:waypoint x="178" y="230" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="P02_a_f2_di" bpmnElement="P02_a_f2">
-        <di:waypoint x="278" y="1050" />
-        <di:waypoint x="360" y="1050" />
+        <di:waypoint x="278" y="230" />
+        <di:waypoint x="360" y="230" />
       </bpmndi:BPMNEdge>
-    <bpmndi:BPMNShape id="P03_part_di" bpmnElement="P03_part" isHorizontal="true"><dc:Bounds x="0" y="1140" width="426" height="140"/></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="P03_part_di" bpmnElement="P03_part" isHorizontal="true"><dc:Bounds x="0" y="320" width="426" height="140"/></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P03_start_di" bpmnElement="P03_start">
-        <dc:Bounds x="60" y="1192" width="36" height="36" />
+        <dc:Bounds x="60" y="372" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P03_a_di" bpmnElement="P03_a">
-        <dc:Bounds x="178" y="1170" width="100" height="80" />
+        <dc:Bounds x="178" y="350" width="100" height="80" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P03_end_di" bpmnElement="P03_end">
-        <dc:Bounds x="360" y="1192" width="36" height="36" />
+        <dc:Bounds x="360" y="372" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="P03_sf0_di" bpmnElement="P03_sf0">
-        <di:waypoint x="96" y="1210" />
-        <di:waypoint x="178" y="1210" />
+        <di:waypoint x="96" y="390" />
+        <di:waypoint x="178" y="390" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="P03_sf1_di" bpmnElement="P03_sf1">
-        <di:waypoint x="278" y="1210" />
-        <di:waypoint x="360" y="1210" />
+        <di:waypoint x="278" y="390" />
+        <di:waypoint x="360" y="390" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNShape id="P03_a_s_di" bpmnElement="P03_a_s">
-        <dc:Bounds x="60" y="1192" width="36" height="36" />
+        <dc:Bounds x="60" y="372" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P03_a_t_di" bpmnElement="P03_a_t">
-        <dc:Bounds x="178" y="1170" width="100" height="80" />
+        <dc:Bounds x="178" y="350" width="100" height="80" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P03_a_e_di" bpmnElement="P03_a_e">
-        <dc:Bounds x="360" y="1192" width="36" height="36" />
+        <dc:Bounds x="360" y="372" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="P03_a_f1_di" bpmnElement="P03_a_f1">
-        <di:waypoint x="96" y="1210" />
-        <di:waypoint x="178" y="1210" />
+        <di:waypoint x="96" y="390" />
+        <di:waypoint x="178" y="390" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="P03_a_f2_di" bpmnElement="P03_a_f2">
-        <di:waypoint x="278" y="1210" />
-        <di:waypoint x="360" y="1210" />
+        <di:waypoint x="278" y="390" />
+        <di:waypoint x="360" y="390" />
       </bpmndi:BPMNEdge>
-    <bpmndi:BPMNShape id="P04_part_di" bpmnElement="P04_part" isHorizontal="true"><dc:Bounds x="0" y="1300" width="426" height="140"/></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="P04_part_di" bpmnElement="P04_part" isHorizontal="true"><dc:Bounds x="0" y="480" width="426" height="140"/></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P04_start_di" bpmnElement="P04_start">
-        <dc:Bounds x="60" y="1352" width="36" height="36" />
+        <dc:Bounds x="60" y="532" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P04_a_di" bpmnElement="P04_a">
-        <dc:Bounds x="178" y="1330" width="100" height="80" />
+        <dc:Bounds x="178" y="510" width="100" height="80" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P04_end_di" bpmnElement="P04_end">
-        <dc:Bounds x="360" y="1352" width="36" height="36" />
+        <dc:Bounds x="360" y="532" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="P04_sf0_di" bpmnElement="P04_sf0">
-        <di:waypoint x="96" y="1370" />
-        <di:waypoint x="178" y="1370" />
+        <di:waypoint x="96" y="550" />
+        <di:waypoint x="178" y="550" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="P04_sf1_di" bpmnElement="P04_sf1">
-        <di:waypoint x="278" y="1370" />
-        <di:waypoint x="360" y="1370" />
+        <di:waypoint x="278" y="550" />
+        <di:waypoint x="360" y="550" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNShape id="P04_s_di" bpmnElement="P04_s">
-        <dc:Bounds x="60" y="1352" width="36" height="36" />
+        <dc:Bounds x="60" y="532" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P04_e_di" bpmnElement="P04_e">
-        <dc:Bounds x="210" y="1352" width="36" height="36" />
+        <dc:Bounds x="210" y="532" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="P04_f_di" bpmnElement="P04_f">
-        <di:waypoint x="96" y="1370" />
-        <di:waypoint x="210" y="1370" />
+        <di:waypoint x="96" y="550" />
+        <di:waypoint x="210" y="550" />
       </bpmndi:BPMNEdge>
-    <bpmndi:BPMNShape id="P05_part_di" bpmnElement="P05_part" isHorizontal="true"><dc:Bounds x="0" y="1460" width="426" height="140"/></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="P05_part_di" bpmnElement="P05_part" isHorizontal="true"><dc:Bounds x="0" y="640" width="426" height="140"/></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P05_start_di" bpmnElement="P05_start">
-        <dc:Bounds x="60" y="1512" width="36" height="36" />
+        <dc:Bounds x="60" y="692" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P05_a_di" bpmnElement="P05_a">
-        <dc:Bounds x="178" y="1490" width="100" height="80" />
+        <dc:Bounds x="178" y="670" width="100" height="80" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P05_end_di" bpmnElement="P05_end">
-        <dc:Bounds x="360" y="1512" width="36" height="36" />
+        <dc:Bounds x="360" y="692" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="P05_sf0_di" bpmnElement="P05_sf0">
-        <di:waypoint x="96" y="1530" />
-        <di:waypoint x="178" y="1530" />
+        <di:waypoint x="96" y="710" />
+        <di:waypoint x="178" y="710" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="P05_sf1_di" bpmnElement="P05_sf1">
-        <di:waypoint x="278" y="1530" />
-        <di:waypoint x="360" y="1530" />
+        <di:waypoint x="278" y="710" />
+        <di:waypoint x="360" y="710" />
       </bpmndi:BPMNEdge>
-    <bpmndi:BPMNShape id="P06_part_di" bpmnElement="P06_part" isHorizontal="true"><dc:Bounds x="0" y="1620" width="426" height="140"/></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="P06_part_di" bpmnElement="P06_part" isHorizontal="true"><dc:Bounds x="0" y="800" width="426" height="140"/></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P06_start_di" bpmnElement="P06_start">
-        <dc:Bounds x="60" y="1672" width="36" height="36" />
+        <dc:Bounds x="60" y="852" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P06_a_di" bpmnElement="P06_a">
-        <dc:Bounds x="178" y="1650" width="100" height="80" />
+        <dc:Bounds x="178" y="830" width="100" height="80" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P06_end_di" bpmnElement="P06_end">
-        <dc:Bounds x="360" y="1672" width="36" height="36" />
+        <dc:Bounds x="360" y="852" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="P06_sf0_di" bpmnElement="P06_sf0">
-        <di:waypoint x="96" y="1690" />
-        <di:waypoint x="178" y="1690" />
+        <di:waypoint x="96" y="870" />
+        <di:waypoint x="178" y="870" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="P06_sf1_di" bpmnElement="P06_sf1">
-        <di:waypoint x="278" y="1690" />
-        <di:waypoint x="360" y="1690" />
+        <di:waypoint x="278" y="870" />
+        <di:waypoint x="360" y="870" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNShape id="P06_s_di" bpmnElement="P06_s">
-        <dc:Bounds x="60" y="1672" width="36" height="36" />
+        <dc:Bounds x="60" y="852" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P06_n_di" bpmnElement="P06_n">
-        <dc:Bounds x="178" y="1650" width="100" height="80" />
+        <dc:Bounds x="178" y="830" width="100" height="80" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P06_e_di" bpmnElement="P06_e">
-        <dc:Bounds x="360" y="1672" width="36" height="36" />
+        <dc:Bounds x="360" y="852" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="P06_f1_di" bpmnElement="P06_f1">
-        <di:waypoint x="96" y="1690" />
-        <di:waypoint x="178" y="1690" />
+        <di:waypoint x="96" y="870" />
+        <di:waypoint x="178" y="870" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="P06_f2_di" bpmnElement="P06_f2">
-        <di:waypoint x="278" y="1690" />
-        <di:waypoint x="360" y="1690" />
+        <di:waypoint x="278" y="870" />
+        <di:waypoint x="360" y="870" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNShape id="P06_n_s_di" bpmnElement="P06_n_s">
-        <dc:Bounds x="60" y="1672" width="36" height="36" />
+        <dc:Bounds x="60" y="852" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P06_n_t_di" bpmnElement="P06_n_t">
-        <dc:Bounds x="178" y="1650" width="100" height="80" />
+        <dc:Bounds x="178" y="830" width="100" height="80" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P06_n_e_di" bpmnElement="P06_n_e">
-        <dc:Bounds x="360" y="1672" width="36" height="36" />
+        <dc:Bounds x="360" y="852" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="P06_n_f1_di" bpmnElement="P06_n_f1">
-        <di:waypoint x="96" y="1690" />
-        <di:waypoint x="178" y="1690" />
+        <di:waypoint x="96" y="870" />
+        <di:waypoint x="178" y="870" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="P06_n_f2_di" bpmnElement="P06_n_f2">
-        <di:waypoint x="278" y="1690" />
-        <di:waypoint x="360" y="1690" />
+        <di:waypoint x="278" y="870" />
+        <di:waypoint x="360" y="870" />
       </bpmndi:BPMNEdge>
-    <bpmndi:BPMNShape id="P07_part_di" bpmnElement="P07_part" isHorizontal="true"><dc:Bounds x="0" y="1780" width="426" height="140"/></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="P07_part_di" bpmnElement="P07_part" isHorizontal="true"><dc:Bounds x="0" y="960" width="426" height="140"/></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P07_start_di" bpmnElement="P07_start">
-        <dc:Bounds x="60" y="1832" width="36" height="36" />
+        <dc:Bounds x="60" y="1012" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P07_a_di" bpmnElement="P07_a">
-        <dc:Bounds x="178" y="1810" width="100" height="80" />
+        <dc:Bounds x="178" y="990" width="100" height="80" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P07_end_di" bpmnElement="P07_end">
-        <dc:Bounds x="360" y="1832" width="36" height="36" />
+        <dc:Bounds x="360" y="1012" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="P07_sf0_di" bpmnElement="P07_sf0">
-        <di:waypoint x="96" y="1850" />
-        <di:waypoint x="178" y="1850" />
+        <di:waypoint x="96" y="1030" />
+        <di:waypoint x="178" y="1030" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="P07_sf1_di" bpmnElement="P07_sf1">
-        <di:waypoint x="278" y="1850" />
-        <di:waypoint x="360" y="1850" />
+        <di:waypoint x="278" y="1030" />
+        <di:waypoint x="360" y="1030" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNShape id="P07_a_s_di" bpmnElement="P07_a_s">
-        <dc:Bounds x="60" y="1832" width="36" height="36" />
+        <dc:Bounds x="60" y="1012" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P07_a_t_di" bpmnElement="P07_a_t">
-        <dc:Bounds x="178" y="1810" width="100" height="80" />
+        <dc:Bounds x="178" y="990" width="100" height="80" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P07_a_e_di" bpmnElement="P07_a_e">
-        <dc:Bounds x="360" y="1832" width="36" height="36" />
+        <dc:Bounds x="360" y="1012" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="P07_a_f1_di" bpmnElement="P07_a_f1">
-        <di:waypoint x="96" y="1850" />
-        <di:waypoint x="178" y="1850" />
+        <di:waypoint x="96" y="1030" />
+        <di:waypoint x="178" y="1030" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="P07_a_f2_di" bpmnElement="P07_a_f2">
-        <di:waypoint x="278" y="1850" />
-        <di:waypoint x="360" y="1850" />
+        <di:waypoint x="278" y="1030" />
+        <di:waypoint x="360" y="1030" />
       </bpmndi:BPMNEdge>
-    <bpmndi:BPMNShape id="P08_part_di" bpmnElement="P08_part" isHorizontal="true"><dc:Bounds x="0" y="1940" width="458" height="280"/></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="P08_part_di" bpmnElement="P08_part" isHorizontal="true"><dc:Bounds x="0" y="1120" width="458" height="280"/></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P08_start_di" bpmnElement="P08_start">
-        <dc:Bounds x="92" y="1992" width="36" height="36" />
+        <dc:Bounds x="92" y="1172" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P08_a_di" bpmnElement="P08_a">
-        <dc:Bounds x="210" y="1970" width="100" height="80" />
+        <dc:Bounds x="210" y="1150" width="100" height="80" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P08_end_di" bpmnElement="P08_end">
-        <dc:Bounds x="392" y="1992" width="36" height="36" />
+        <dc:Bounds x="392" y="1172" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P08_b_di" bpmnElement="P08_b">
-        <dc:Bounds x="60" y="2110" width="100" height="80" />
+        <dc:Bounds x="60" y="1290" width="100" height="80" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="P08_sf0_di" bpmnElement="P08_sf0">
-        <di:waypoint x="128" y="2010" />
-        <di:waypoint x="210" y="2010" />
+        <di:waypoint x="128" y="1190" />
+        <di:waypoint x="210" y="1190" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="P08_sf1_di" bpmnElement="P08_sf1">
-        <di:waypoint x="310" y="2010" />
-        <di:waypoint x="392" y="2010" />
+        <di:waypoint x="310" y="1190" />
+        <di:waypoint x="392" y="1190" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNShape id="P08_b_s_di" bpmnElement="P08_b_s">
-        <dc:Bounds x="92" y="1992" width="36" height="36" />
+        <dc:Bounds x="92" y="1172" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P08_b_e_di" bpmnElement="P08_b_e">
-        <dc:Bounds x="242" y="1992" width="36" height="36" />
+        <dc:Bounds x="242" y="1172" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="P08_b_f_di" bpmnElement="P08_b_f">
-        <di:waypoint x="128" y="2010" />
-        <di:waypoint x="242" y="2010" />
+        <di:waypoint x="128" y="1190" />
+        <di:waypoint x="242" y="1190" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNShape id="P08_a_s_di" bpmnElement="P08_a_s">
-        <dc:Bounds x="92" y="1992" width="36" height="36" />
+        <dc:Bounds x="92" y="1172" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P08_a_t_di" bpmnElement="P08_a_t">
-        <dc:Bounds x="210" y="1970" width="100" height="80" />
+        <dc:Bounds x="210" y="1150" width="100" height="80" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P08_a_e_di" bpmnElement="P08_a_e">
-        <dc:Bounds x="392" y="1992" width="36" height="36" />
+        <dc:Bounds x="392" y="1172" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="P08_a_f1_di" bpmnElement="P08_a_f1">
-        <di:waypoint x="128" y="2010" />
-        <di:waypoint x="210" y="2010" />
+        <di:waypoint x="128" y="1190" />
+        <di:waypoint x="210" y="1190" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="P08_a_f2_di" bpmnElement="P08_a_f2">
-        <di:waypoint x="310" y="2010" />
-        <di:waypoint x="392" y="2010" />
+        <di:waypoint x="310" y="1190" />
+        <di:waypoint x="392" y="1190" />
       </bpmndi:BPMNEdge>
-    <bpmndi:BPMNShape id="P09_part_di" bpmnElement="P09_part" isHorizontal="true"><dc:Bounds x="0" y="2240" width="458" height="280"/></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="P09_part_di" bpmnElement="P09_part" isHorizontal="true"><dc:Bounds x="0" y="1420" width="458" height="280"/></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P09_start_di" bpmnElement="P09_start">
-        <dc:Bounds x="92" y="2292" width="36" height="36" />
+        <dc:Bounds x="92" y="1472" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P09_a_di" bpmnElement="P09_a">
-        <dc:Bounds x="210" y="2270" width="100" height="80" />
+        <dc:Bounds x="210" y="1450" width="100" height="80" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P09_end_di" bpmnElement="P09_end">
-        <dc:Bounds x="392" y="2292" width="36" height="36" />
+        <dc:Bounds x="392" y="1472" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P09_b_di" bpmnElement="P09_b">
-        <dc:Bounds x="60" y="2410" width="100" height="80" />
+        <dc:Bounds x="60" y="1590" width="100" height="80" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="P09_sf0_di" bpmnElement="P09_sf0">
-        <di:waypoint x="128" y="2310" />
-        <di:waypoint x="210" y="2310" />
+        <di:waypoint x="128" y="1490" />
+        <di:waypoint x="210" y="1490" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="P09_sf1_di" bpmnElement="P09_sf1">
-        <di:waypoint x="310" y="2310" />
-        <di:waypoint x="392" y="2310" />
+        <di:waypoint x="310" y="1490" />
+        <di:waypoint x="392" y="1490" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNShape id="P09_b_s_di" bpmnElement="P09_b_s">
-        <dc:Bounds x="92" y="2292" width="36" height="36" />
+        <dc:Bounds x="92" y="1472" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P09_b_e_di" bpmnElement="P09_b_e">
-        <dc:Bounds x="242" y="2292" width="36" height="36" />
+        <dc:Bounds x="242" y="1472" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="P09_b_f_di" bpmnElement="P09_b_f">
-        <di:waypoint x="128" y="2310" />
-        <di:waypoint x="242" y="2310" />
+        <di:waypoint x="128" y="1490" />
+        <di:waypoint x="242" y="1490" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNShape id="P09_a_s_di" bpmnElement="P09_a_s">
-        <dc:Bounds x="92" y="2292" width="36" height="36" />
+        <dc:Bounds x="92" y="1472" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P09_a_t_di" bpmnElement="P09_a_t">
-        <dc:Bounds x="210" y="2270" width="100" height="80" />
+        <dc:Bounds x="210" y="1450" width="100" height="80" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P09_a_e_di" bpmnElement="P09_a_e">
-        <dc:Bounds x="392" y="2292" width="36" height="36" />
+        <dc:Bounds x="392" y="1472" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="P09_a_f1_di" bpmnElement="P09_a_f1">
-        <di:waypoint x="128" y="2310" />
-        <di:waypoint x="210" y="2310" />
+        <di:waypoint x="128" y="1490" />
+        <di:waypoint x="210" y="1490" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="P09_a_f2_di" bpmnElement="P09_a_f2">
-        <di:waypoint x="310" y="2310" />
-        <di:waypoint x="392" y="2310" />
+        <di:waypoint x="310" y="1490" />
+        <di:waypoint x="392" y="1490" />
       </bpmndi:BPMNEdge>
-    <bpmndi:BPMNShape id="P10_part_di" bpmnElement="P10_part" isHorizontal="true"><dc:Bounds x="0" y="2540" width="426" height="140"/></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="P10_part_di" bpmnElement="P10_part" isHorizontal="true"><dc:Bounds x="0" y="1720" width="426" height="140"/></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P10_start_di" bpmnElement="P10_start">
-        <dc:Bounds x="60" y="2592" width="36" height="36" />
+        <dc:Bounds x="60" y="1772" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P10_a_di" bpmnElement="P10_a">
-        <dc:Bounds x="178" y="2570" width="100" height="80" />
+        <dc:Bounds x="178" y="1750" width="100" height="80" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P10_end_di" bpmnElement="P10_end">
-        <dc:Bounds x="360" y="2592" width="36" height="36" />
+        <dc:Bounds x="360" y="1772" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="P10_sf0_di" bpmnElement="P10_sf0">
-        <di:waypoint x="96" y="2610" />
-        <di:waypoint x="178" y="2610" />
+        <di:waypoint x="96" y="1790" />
+        <di:waypoint x="178" y="1790" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="P10_sf1_di" bpmnElement="P10_sf1">
-        <di:waypoint x="278" y="2610" />
-        <di:waypoint x="360" y="2610" />
+        <di:waypoint x="278" y="1790" />
+        <di:waypoint x="360" y="1790" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNShape id="P10_a_s_di" bpmnElement="P10_a_s">
-        <dc:Bounds x="60" y="2592" width="36" height="36" />
+        <dc:Bounds x="60" y="1772" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P10_a_t_di" bpmnElement="P10_a_t">
-        <dc:Bounds x="178" y="2570" width="100" height="80" />
+        <dc:Bounds x="178" y="1750" width="100" height="80" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P10_a_e_di" bpmnElement="P10_a_e">
-        <dc:Bounds x="360" y="2592" width="36" height="36" />
+        <dc:Bounds x="360" y="1772" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="P10_a_f1_di" bpmnElement="P10_a_f1">
-        <di:waypoint x="96" y="2610" />
-        <di:waypoint x="178" y="2610" />
+        <di:waypoint x="96" y="1790" />
+        <di:waypoint x="178" y="1790" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="P10_a_f2_di" bpmnElement="P10_a_f2">
-        <di:waypoint x="278" y="2610" />
-        <di:waypoint x="360" y="2610" />
+        <di:waypoint x="278" y="1790" />
+        <di:waypoint x="360" y="1790" />
       </bpmndi:BPMNEdge>
-    <bpmndi:BPMNShape id="P11_part_di" bpmnElement="P11_part" isHorizontal="true"><dc:Bounds x="0" y="2700" width="426" height="140"/></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="P11_part_di" bpmnElement="P11_part" isHorizontal="true"><dc:Bounds x="0" y="1880" width="426" height="140"/></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P11_start_di" bpmnElement="P11_start">
-        <dc:Bounds x="60" y="2752" width="36" height="36" />
+        <dc:Bounds x="60" y="1932" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P11_a_di" bpmnElement="P11_a">
-        <dc:Bounds x="178" y="2730" width="100" height="80" />
+        <dc:Bounds x="178" y="1910" width="100" height="80" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P11_end_di" bpmnElement="P11_end">
-        <dc:Bounds x="360" y="2752" width="36" height="36" />
+        <dc:Bounds x="360" y="1932" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="P11_sf0_di" bpmnElement="P11_sf0">
-        <di:waypoint x="96" y="2770" />
-        <di:waypoint x="178" y="2770" />
+        <di:waypoint x="96" y="1950" />
+        <di:waypoint x="178" y="1950" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="P11_sf1_di" bpmnElement="P11_sf1">
-        <di:waypoint x="278" y="2770" />
-        <di:waypoint x="360" y="2770" />
+        <di:waypoint x="278" y="1950" />
+        <di:waypoint x="360" y="1950" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNShape id="P11_a_s_di" bpmnElement="P11_a_s">
-        <dc:Bounds x="60" y="2752" width="36" height="36" />
+        <dc:Bounds x="60" y="1932" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P11_a_t_di" bpmnElement="P11_a_t">
-        <dc:Bounds x="178" y="2730" width="100" height="80" />
+        <dc:Bounds x="178" y="1910" width="100" height="80" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P11_a_e_di" bpmnElement="P11_a_e">
-        <dc:Bounds x="360" y="2752" width="36" height="36" />
+        <dc:Bounds x="360" y="1932" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="P11_a_f1_di" bpmnElement="P11_a_f1">
-        <di:waypoint x="96" y="2770" />
-        <di:waypoint x="178" y="2770" />
+        <di:waypoint x="96" y="1950" />
+        <di:waypoint x="178" y="1950" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="P11_a_f2_di" bpmnElement="P11_a_f2">
-        <di:waypoint x="278" y="2770" />
-        <di:waypoint x="360" y="2770" />
+        <di:waypoint x="278" y="1950" />
+        <di:waypoint x="360" y="1950" />
       </bpmndi:BPMNEdge>
-    <bpmndi:BPMNShape id="P12_part_di" bpmnElement="P12_part" isHorizontal="true"><dc:Bounds x="0" y="2860" width="426" height="140"/></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="P12_part_di" bpmnElement="P12_part" isHorizontal="true"><dc:Bounds x="0" y="2040" width="426" height="140"/></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P12_start_di" bpmnElement="P12_start">
-        <dc:Bounds x="60" y="2912" width="36" height="36" />
+        <dc:Bounds x="60" y="2092" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P12_a_di" bpmnElement="P12_a">
-        <dc:Bounds x="178" y="2890" width="100" height="80" />
+        <dc:Bounds x="178" y="2070" width="100" height="80" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P12_end_di" bpmnElement="P12_end">
-        <dc:Bounds x="360" y="2912" width="36" height="36" />
+        <dc:Bounds x="360" y="2092" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="P12_sf0_di" bpmnElement="P12_sf0">
-        <di:waypoint x="96" y="2930" />
-        <di:waypoint x="178" y="2930" />
+        <di:waypoint x="96" y="2110" />
+        <di:waypoint x="178" y="2110" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="P12_sf1_di" bpmnElement="P12_sf1">
-        <di:waypoint x="278" y="2930" />
-        <di:waypoint x="360" y="2930" />
+        <di:waypoint x="278" y="2110" />
+        <di:waypoint x="360" y="2110" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNShape id="P12_a_s_di" bpmnElement="P12_a_s">
-        <dc:Bounds x="60" y="2912" width="36" height="36" />
+        <dc:Bounds x="60" y="2092" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P12_a_t_di" bpmnElement="P12_a_t">
-        <dc:Bounds x="178" y="2890" width="100" height="80" />
+        <dc:Bounds x="178" y="2070" width="100" height="80" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P12_a_e_di" bpmnElement="P12_a_e">
-        <dc:Bounds x="360" y="2912" width="36" height="36" />
+        <dc:Bounds x="360" y="2092" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="P12_a_f1_di" bpmnElement="P12_a_f1">
-        <di:waypoint x="96" y="2930" />
-        <di:waypoint x="178" y="2930" />
+        <di:waypoint x="96" y="2110" />
+        <di:waypoint x="178" y="2110" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="P12_a_f2_di" bpmnElement="P12_a_f2">
-        <di:waypoint x="278" y="2930" />
-        <di:waypoint x="360" y="2930" />
+        <di:waypoint x="278" y="2110" />
+        <di:waypoint x="360" y="2110" />
       </bpmndi:BPMNEdge>
-    <bpmndi:BPMNShape id="P13_part_di" bpmnElement="P13_part" isHorizontal="true"><dc:Bounds x="0" y="3020" width="726" height="280"/></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="P13_part_di" bpmnElement="P13_part" isHorizontal="true"><dc:Bounds x="0" y="2200" width="726" height="280"/></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P13_start_di" bpmnElement="P13_start">
-        <dc:Bounds x="60" y="3072" width="36" height="36" />
+        <dc:Bounds x="60" y="2252" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P13_fork_di" bpmnElement="P13_fork">
-        <dc:Bounds x="203" y="3065" width="50" height="50" />
+        <dc:Bounds x="203" y="2245" width="50" height="50" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P13_a_di" bpmnElement="P13_a">
-        <dc:Bounds x="328" y="3050" width="100" height="80" />
+        <dc:Bounds x="328" y="2230" width="100" height="80" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P13_join_di" bpmnElement="P13_join">
-        <dc:Bounds x="503" y="3065" width="50" height="50" />
+        <dc:Bounds x="503" y="2245" width="50" height="50" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P13_end_di" bpmnElement="P13_end">
-        <dc:Bounds x="660" y="3072" width="36" height="36" />
+        <dc:Bounds x="660" y="2252" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P13_b_di" bpmnElement="P13_b">
-        <dc:Bounds x="328" y="3190" width="100" height="80" />
+        <dc:Bounds x="328" y="2370" width="100" height="80" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="P13_f0_di" bpmnElement="P13_f0">
-        <di:waypoint x="96" y="3090" />
-        <di:waypoint x="203" y="3090" />
+        <di:waypoint x="96" y="2270" />
+        <di:waypoint x="203" y="2270" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="P13_f1_di" bpmnElement="P13_f1">
-        <di:waypoint x="253" y="3090" />
-        <di:waypoint x="328" y="3090" />
+        <di:waypoint x="253" y="2270" />
+        <di:waypoint x="328" y="2270" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="P13_f2_di" bpmnElement="P13_f2">
-        <di:waypoint x="228" y="3115" />
-        <di:waypoint x="228" y="3230" />
-        <di:waypoint x="328" y="3230" />
+        <di:waypoint x="228" y="2295" />
+        <di:waypoint x="228" y="2410" />
+        <di:waypoint x="328" y="2410" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="P13_f3_di" bpmnElement="P13_f3">
-        <di:waypoint x="428" y="3090" />
-        <di:waypoint x="503" y="3090" />
+        <di:waypoint x="428" y="2270" />
+        <di:waypoint x="503" y="2270" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="P13_f5_di" bpmnElement="P13_f5">
-        <di:waypoint x="553" y="3090" />
-        <di:waypoint x="660" y="3090" />
+        <di:waypoint x="553" y="2270" />
+        <di:waypoint x="660" y="2270" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="P13_f4_di" bpmnElement="P13_f4">
-        <di:waypoint x="428" y="3230" />
-        <di:waypoint x="528" y="3230" />
-        <di:waypoint x="528" y="3115" />
+        <di:waypoint x="428" y="2410" />
+        <di:waypoint x="528" y="2410" />
+        <di:waypoint x="528" y="2295" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNShape id="P13_b_s_di" bpmnElement="P13_b_s">
-        <dc:Bounds x="60" y="3072" width="36" height="36" />
+        <dc:Bounds x="60" y="2252" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P13_b_t_di" bpmnElement="P13_b_t">
-        <dc:Bounds x="178" y="3050" width="100" height="80" />
+        <dc:Bounds x="178" y="2230" width="100" height="80" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P13_b_e_di" bpmnElement="P13_b_e">
-        <dc:Bounds x="360" y="3072" width="36" height="36" />
+        <dc:Bounds x="360" y="2252" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="P13_b_f1_di" bpmnElement="P13_b_f1">
-        <di:waypoint x="96" y="3090" />
-        <di:waypoint x="178" y="3090" />
+        <di:waypoint x="96" y="2270" />
+        <di:waypoint x="178" y="2270" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="P13_b_f2_di" bpmnElement="P13_b_f2">
-        <di:waypoint x="278" y="3090" />
-        <di:waypoint x="360" y="3090" />
+        <di:waypoint x="278" y="2270" />
+        <di:waypoint x="360" y="2270" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNShape id="P13_a_s_di" bpmnElement="P13_a_s">
-        <dc:Bounds x="60" y="3072" width="36" height="36" />
+        <dc:Bounds x="60" y="2252" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P13_a_t_di" bpmnElement="P13_a_t">
-        <dc:Bounds x="178" y="3050" width="100" height="80" />
+        <dc:Bounds x="178" y="2230" width="100" height="80" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P13_a_e_di" bpmnElement="P13_a_e">
-        <dc:Bounds x="360" y="3072" width="36" height="36" />
+        <dc:Bounds x="360" y="2252" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="P13_a_f1_di" bpmnElement="P13_a_f1">
-        <di:waypoint x="96" y="3090" />
-        <di:waypoint x="178" y="3090" />
+        <di:waypoint x="96" y="2270" />
+        <di:waypoint x="178" y="2270" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="P13_a_f2_di" bpmnElement="P13_a_f2">
-        <di:waypoint x="278" y="3090" />
-        <di:waypoint x="360" y="3090" />
+        <di:waypoint x="278" y="2270" />
+        <di:waypoint x="360" y="2270" />
       </bpmndi:BPMNEdge>
-    <bpmndi:BPMNShape id="P14_part_di" bpmnElement="P14_part" isHorizontal="true"><dc:Bounds x="0" y="3320" width="576" height="140"/></bpmndi:BPMNShape>
+    <bpmndi:BPMNShape id="P14_part_di" bpmnElement="P14_part" isHorizontal="true"><dc:Bounds x="0" y="2500" width="576" height="140"/></bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P14_start_di" bpmnElement="P14_start">
-        <dc:Bounds x="60" y="3372" width="36" height="36" />
+        <dc:Bounds x="60" y="2552" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P14_a_di" bpmnElement="P14_a">
-        <dc:Bounds x="178" y="3350" width="100" height="80" />
+        <dc:Bounds x="178" y="2530" width="100" height="80" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P14_c_di" bpmnElement="P14_c">
-        <dc:Bounds x="328" y="3350" width="100" height="80" />
+        <dc:Bounds x="328" y="2530" width="100" height="80" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P14_end_di" bpmnElement="P14_end">
-        <dc:Bounds x="510" y="3372" width="36" height="36" />
+        <dc:Bounds x="510" y="2552" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="P14_sf0_di" bpmnElement="P14_sf0">
-        <di:waypoint x="96" y="3390" />
-        <di:waypoint x="178" y="3390" />
+        <di:waypoint x="96" y="2570" />
+        <di:waypoint x="178" y="2570" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="P14_sf1_di" bpmnElement="P14_sf1">
-        <di:waypoint x="278" y="3390" />
-        <di:waypoint x="328" y="3390" />
+        <di:waypoint x="278" y="2570" />
+        <di:waypoint x="328" y="2570" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="P14_sf2_di" bpmnElement="P14_sf2">
-        <di:waypoint x="428" y="3390" />
-        <di:waypoint x="510" y="3390" />
+        <di:waypoint x="428" y="2570" />
+        <di:waypoint x="510" y="2570" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNShape id="P14_a_s_di" bpmnElement="P14_a_s">
-        <dc:Bounds x="60" y="3372" width="36" height="36" />
+        <dc:Bounds x="60" y="2552" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P14_a_t_di" bpmnElement="P14_a_t">
-        <dc:Bounds x="178" y="3350" width="100" height="80" />
+        <dc:Bounds x="178" y="2530" width="100" height="80" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="P14_a_e_di" bpmnElement="P14_a_e">
-        <dc:Bounds x="360" y="3372" width="36" height="36" />
+        <dc:Bounds x="360" y="2552" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="P14_a_f1_di" bpmnElement="P14_a_f1">
-        <di:waypoint x="96" y="3390" />
-        <di:waypoint x="178" y="3390" />
+        <di:waypoint x="96" y="2570" />
+        <di:waypoint x="178" y="2570" />
       </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="P14_a_f2_di" bpmnElement="P14_a_f2">
-        <di:waypoint x="278" y="3390" />
-        <di:waypoint x="360" y="3390" />
+        <di:waypoint x="278" y="2570" />
+        <di:waypoint x="360" y="2570" />
       </bpmndi:BPMNEdge>
     </bpmndi:BPMNPlane></bpmndi:BPMNDiagram></bpmn:definitions>
