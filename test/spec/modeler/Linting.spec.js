@@ -57,6 +57,7 @@ import lintingCSS from '../../../assets/linting.css';
 
 import diagramXMLCloud from './linting-cloud.bpmn';
 import diagramCloudConfiguredXML from './linting-cloud-configured.bpmn';
+import diagramCaseMarkersXML from './linting-case-markers.bpmn';
 import elementTemplates from './linting-element-templates-corpus';
 import diagramCollaborationXMLCloud from './linting-collaboration-cloud.bpmn';
 import diagramCollaborationELXMLCloud from './linting-collaboration-el.bpmn';
@@ -1147,6 +1148,25 @@ describe('Linting', function() {
   });
 
 
+  describe('Camunda Cloud - case markers example', function() {
+
+    beforeEach(createModeler(diagramCaseMarkersXML, {
+      additionalModules: [
+        camundaCloudBehaviors,
+        zeebePropertiesProviderModule,
+        cloudElementTemplatesPropertiesProviderModule
+      ],
+      moddleExtensions: {
+        zeebe: zeebeModdleExtension
+      }
+    }));
+
+
+    (singleStart === 'cloud' ? it.only : it)('example', inject(lintingExample));
+
+  });
+
+
   describe('Camunda Cloud - end-to-end example', function() {
 
     beforeEach(createModeler(diagramCloudConfiguredXML, {
@@ -1164,7 +1184,7 @@ describe('Linting', function() {
     }));
 
 
-    (singleStart === 'cloud' ? it.only : it)('example', inject(lintingExample));
+    it('example', inject(lintingExample));
 
 
     describe('entry resolution', function() {
