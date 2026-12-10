@@ -119,6 +119,40 @@ describe('Linter', function() {
     });
 
 
+    it('should lint in time slices', async function() {
+
+      // given
+      const { root } = await createModdle(camundaCloud10ErrorsXML);
+
+      const expected = await linter.lint(root);
+
+      // when
+      const reports = await linter.lint(root, { timeSlice: 0 });
+
+      // then
+      expect(reports).to.eql(expected);
+    });
+
+
+    it('should stop once aborted', async function() {
+
+      // given
+      const { root } = await createModdle(camundaCloud10ErrorsXML);
+
+      const controller = new AbortController();
+
+      controller.abort(new Error('aborted'));
+
+      // when
+      const error = await linter.lint(root, {
+        signal: controller.signal
+      }).catch(error => error);
+
+      // then
+      expect(error.message).to.equal('aborted');
+    });
+
+
     it('should add name of rule to each report', async function() {
 
       // given
