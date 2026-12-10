@@ -38,6 +38,106 @@ describe('utils/error-messages', function() {
 
     describe('Camunda Cloud (Camunda 8)', function() {
 
+      describe('case and stage', function() {
+
+        const executionPlatform = 'Camunda Cloud',
+              executionPlatformVersion = '8.11';
+
+        function getMessage(type, data = {}) {
+          return getErrorMessage({ id: 'Foo', message: 'foo', data: { type, ...data } }, executionPlatform, executionPlatformVersion);
+        }
+
+        it('should adjust (case marker on sub process)', function() {
+
+          // given
+          const node = createElement('bpmn:SubProcess');
+
+          // then
+          expect(getMessage(ERROR_TYPES.CASE_MARKER_NOT_ALLOWED, { node })).to.equal('A <Sub Process> cannot be a <Case>, only a <Process> can');
+        });
+
+
+        it('should adjust (case title required)', function() {
+          expect(getMessage(ERROR_TYPES.CASE_TITLE_REQUIRED)).to.equal('A <Case> must have a defined <Title> variable');
+        });
+
+
+        it('should adjust (case title expression)', function() {
+          expect(getMessage(ERROR_TYPES.CASE_TITLE_EXPRESSION_NOT_ALLOWED)).to.equal('The <Title> of a <Case> must be a variable name, not an expression');
+        });
+
+
+        it('should adjust (case path)', function() {
+          expect(getMessage(ERROR_TYPES.CASE_PATH_NOT_ALLOWED)).to.equal('A <Case> must have a path from start to end that passes only through stages that are not <Alternative>');
+        });
+
+
+        it('should adjust (call activity in case)', function() {
+          expect(getMessage(ERROR_TYPES.CASE_CALL_ACTIVITY_NOT_ALLOWED)).to.equal('A <Call Activity> in a <Case> is not supported, the case is shown in the simplified view');
+        });
+
+
+        it('should adjust (parallel stages)', function() {
+          expect(getMessage(ERROR_TYPES.PARALLEL_STAGES_NOT_ALLOWED)).to.equal('A <Case> with stages that run in parallel is not supported, only one <Stage> is active at a time');
+        });
+
+
+        describe('stage marker', function() {
+
+          it('should adjust (element)', function() {
+
+            // given
+            const node = createElement('bpmn:UserTask');
+
+            // then
+            expect(getMessage(ERROR_TYPES.STAGE_MARKER_NOT_ALLOWED, { node, reason: 'element' })).to.equal('A <User Task> cannot be a <Stage>, only a <Sub Process> can');
+          });
+
+
+          it('should adjust (nested)', function() {
+
+            // given
+            const node = createElement('bpmn:SubProcess');
+
+            // then
+            expect(getMessage(ERROR_TYPES.STAGE_MARKER_NOT_ALLOWED, { node, reason: 'nested' })).to.equal('A <Stage> must be a top-level <Sub Process>, a nested one cannot be a <Stage>');
+          });
+
+
+          it('should adjust (no case)', function() {
+
+            // given
+            const node = createElement('bpmn:SubProcess');
+
+            // then
+            expect(getMessage(ERROR_TYPES.STAGE_MARKER_NOT_ALLOWED, { node, reason: 'case' })).to.equal('A <Stage> is only supported in a <Process> marked as a <Case>');
+          });
+
+        });
+
+
+        it('should adjust (stage alternative)', function() {
+          expect(getMessage(ERROR_TYPES.STAGE_ALTERNATIVE_REQUIRED)).to.equal('A <Stage> in an <Event Sub Process> must be <Alternative>');
+        });
+
+
+        it('should adjust (stage interrupting)', function() {
+          expect(getMessage(ERROR_TYPES.STAGE_INTERRUPTING_REQUIRED)).to.equal('A <Stage> in an <Event Sub Process> must have an interrupting <Start Event>');
+        });
+
+
+        it('should adjust (stage multi-instance)', function() {
+          expect(getMessage(ERROR_TYPES.STAGE_MULTI_INSTANCE_NOT_ALLOWED)).to.equal('A <Sub Process> with <Multi-instance> cannot be a <Stage>');
+        });
+
+
+        it('should adjust (stage name)', function() {
+          expect(getMessage(ERROR_TYPES.STAGE_NAME_REQUIRED)).to.equal('A <Stage> must have a defined <Name>');
+        });
+
+      });
+
+
       describe('child element type not allowed', function() {
 
         it('should adjust (signal event sub process)', async function() {
