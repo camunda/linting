@@ -73,7 +73,7 @@ describe('utils/error-messages', function() {
 
 
         it('should adjust (call activity in case)', function() {
-          expect(getMessage(ERROR_TYPES.CASE_CALL_ACTIVITY_NOT_ALLOWED)).to.equal('A <Call Activity> in a <Case> is not supported, the case is shown in the simplified view');
+          expect(getMessage(ERROR_TYPES.CASE_CALL_ACTIVITY_NOT_ALLOWED)).to.equal('A <Call Activity> in a <Case> is not supported');
         });
 
 
