@@ -41,11 +41,14 @@ import StaticResolver from 'bpmnlint/lib/resolver/static-resolver';
 
 import { Linter } from '../../..';
 
+import diagnosticsModule from 'bpmn-js-diagnostics';
+import DiagnosticsMarker from 'bpmn-js-diagnostics/lib/canvas-markers/DiagnosticsMarker.js';
+
+import { html, render } from 'diagram-js/lib/ui';
 import lintingModule from '../../../modeler';
 
-import { renderIcon } from '../../../lib/modeler/OverlayComponent';
 
-import { getDiagnostics } from '../../../lib/utils/properties-panel';
+import { getDiagnostics, toDiagnosticsReport } from '../../../lib/utils/properties-panel';
 
 import diagramCSS from 'bpmn-js/dist/assets/diagram-js.css';
 import bpmnCSS from 'bpmn-js/dist/assets/bpmn-js.css';
@@ -53,7 +56,7 @@ import bpmnFont from 'bpmn-js/dist/assets/bpmn-font/css/bpmn-embedded.css';
 import propertiesPanelCSS from '@bpmn-io/properties-panel/dist/assets/properties-panel.css';
 import elementTemplatesCSS from 'bpmn-js-element-templates/dist/assets/element-templates.css';
 import elementTemplateChooserCSS from '@bpmn-io/element-template-chooser/dist/element-template-chooser.css';
-import lintingCSS from '../../../assets/linting.css';
+import diagnosticsCSS from 'bpmn-js-diagnostics/assets/bpmn-js-diagnostics.css';
 
 import diagramXMLCloud from './linting-cloud.bpmn';
 import diagramCloudConfiguredXML from './linting-cloud-configured.bpmn';
@@ -70,7 +73,7 @@ insertCSS('bpmn-embedded.css', bpmnFont);
 insertCSS('properties-panel.css', propertiesPanelCSS);
 insertCSS('element-templates.css', elementTemplatesCSS);
 insertCSS('element-template-chooser.css', elementTemplateChooserCSS);
-insertCSS('linting.css', lintingCSS);
+insertCSS('bpmn-js-diagnostics.css', diagnosticsCSS);
 
 insertCSS('test.css', `
   body, html {
@@ -128,15 +131,21 @@ insertCSS('test.css', `
     overflow: auto;
   }
 
-  .panel .errorItem {
+  .panel .showReport {
+    background: none;
+    border: 0;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+    text-align: left;
     cursor: pointer;
   }
 
-  .panel .errorItem .reportIcon {
+  .panel .errorItem .reportMarker {
     display: inline-flex;
     vertical-align: middle;
     margin-right: 4px;
-    --cl-icon-size: 14px;
+    --bjs-diagnostics-marker-size: 14px;
   }
 
   .panel .errorDiagnostics {
@@ -151,8 +160,8 @@ insertCSS('test.css', `
     color: #b35900;
   }
 
-  .panel button,
-  .panel input {
+  .panel .controls button,
+  .panel .controls input {
     width: 200px;
   }
 `);
@@ -221,6 +230,7 @@ describe('Linting', function() {
 
     return bootstrapModeler(diagramXML, {
       additionalModules: [
+        diagnosticsModule,
         lintingModule,
         propertiesPanelModule,
         bpmnPropertiesProviderModule,
@@ -234,7 +244,7 @@ describe('Linting', function() {
     });
   }
 
-  function lintingExample(bpmnjs, canvas, elementRegistry, eventBus, linting, modeling, propertiesPanel) {
+  function lintingExample(bpmnjs, canvas, diagnosticsCanvasMarkers, elementRegistry, eventBus, linting, modeling, propertiesPanel) {
 
     const bpmnjsParent = bpmnjs._container;
 
@@ -308,6 +318,11 @@ describe('Linting', function() {
       return domify(`<div class="errorDiagnostics">${ escapeHTML(JSON.stringify(paths)) } ⇒ ${ resolved }</div>`);
     };
 
+    // render the report as `bpmn-js-diagnostics` renders it on the canvas
+    const renderMarker = (container, report) => {
+      render(html`<${ DiagnosticsMarker } severity=${ report.severity } />`, container);
+    };
+
     const lint = () => {
       const definitions = bpmnjs.getDefinitions();
 
@@ -320,29 +335,25 @@ describe('Linting', function() {
         reports.map((report) => {
           const { id, message, category, rule, meta } = report;
 
-          const iconCategory = category === 'rule-error' ? 'error' : category;
-
           if (category === 'rule-error') {
-            const ruleErrorItem = domify(`<div class="errorItem"><span class="reportIcon"></span> Rule <${ escapeHTML(rule) }> errored with the following message: ${ escapeHTML(message) }</div>`);
+            const ruleErrorItem = domify(`<div class="errorItem"><span class="reportMarker"></span> Rule <${ escapeHTML(rule) }> errored with the following message: ${ escapeHTML(message) }</div>`);
 
-            renderIcon(ruleErrorItem.querySelector('.reportIcon'), { category: iconCategory });
+            renderMarker(ruleErrorItem.querySelector('.reportMarker'), { ...report, severity: 'error' });
 
             return ruleErrorItem;
           }
 
-          const element = domify(`<div class="errorItem"><span class="reportIcon"></span> ${ id }: ${escapeHTML(message) } </div>`);
+          const element = domify(`<div class="errorItem"><button type="button" class="showReport"><span class="reportMarker"></span> ${ id }: ${escapeHTML(message) }</button></div>`);
 
-          renderIcon(element.querySelector('.reportIcon'), { category: iconCategory });
+          renderMarker(element.querySelector('.reportMarker'), toDiagnosticsReport(report));
 
           if (meta?.documentation?.url) {
             const documentationLink = domify(`<a href="${ meta?.documentation?.url }" rel="noopener" target="_blank">ref</a>`);
 
-            documentationLink.addEventListener('click', e => e.stopPropagation());
-
             element.appendChild(documentationLink);
           }
 
-          element.addEventListener('click', () => {
+          element.querySelector('.showReport').addEventListener('click', () => {
             linting.showError(report);
           });
 
@@ -367,8 +378,6 @@ describe('Linting', function() {
     eventBus.on('elements.changed', lint);
     eventBus.on('import.done', lint);
 
-    linting.activate();
-
     const propertiesPanelParent = domify('<div class="properties-panel-container"></div>');
 
     testContentContainer.appendChild(propertiesPanelParent);
@@ -377,8 +386,8 @@ describe('Linting', function() {
 
     const panel = domify(`
       <div class="panel">
-        <div class="errorContainer bio-theme-parent"></div>
-        <div>
+        <div class="errorContainer"></div>
+        <div class="controls">
           <label>Execution Platform Version</label>
           <input type="text" />
           <label>Modeler</label>
@@ -386,7 +395,7 @@ describe('Linting', function() {
             <option value="desktop">Desktop</option>
             <option value="web">Web</option>
           </select>
-          <button>Deactivate Linting</button>
+          <button class="toggleMarkers">Hide Markers</button>
         </div>
       </div>
     `);
@@ -413,16 +422,12 @@ describe('Linting', function() {
       lint();
     });
 
-    panel.querySelector('button').addEventListener('click', () => {
-      if (linting.isActive()) {
-        linting.deactivate();
+    const toggleMarkers = panel.querySelector('.toggleMarkers');
 
-        panel.querySelector('button').textContent = 'Activate Linting';
-      } else {
-        linting.activate();
+    toggleMarkers.addEventListener('click', () => {
+      const visible = diagnosticsCanvasMarkers.toggle();
 
-        panel.querySelector('button').textContent = 'Deactivate Linting';
-      }
+      toggleMarkers.textContent = visible ? 'Hide Markers' : 'Show Markers';
     });
   }
 
@@ -441,98 +446,147 @@ describe('Linting', function() {
     }));
 
 
-    it('should not be active by default', inject(function(linting) {
+    it('should not control marker visibility', inject(function(linting) {
 
       // then
-      expect(linting.isActive()).to.be.false;
+      expect(linting.activate).not.to.exist;
+      expect(linting.deactivate).not.to.exist;
+      expect(linting.isActive).not.to.exist;
     }));
 
 
-    it('should activate', inject(
-      async function(bpmnjs, elementRegistry, eventBus, linting, lintingAnnotations, overlays, selection) {
+    it('should set reports as <lint> diagnostics', inject(
+      async function(bpmnjs, diagnostics, linting) {
 
         // given
-        const serviceTask = elementRegistry.get('ServiceTask_1');
-
-        selection.select(serviceTask);
-
         const reports = await linter.lint(bpmnjs.getDefinitions());
 
         // assume
         expect(reports).to.have.length(1);
-        expect(getDiagnostics(reports, serviceTask)).not.to.be.empty;
-
-        linting.setErrors(reports);
-
-        const setErrorsSpy = sinon.spy(lintingAnnotations, 'setErrors');
-
-        const propertiesPanelSetErrorSpy = sinon.spy();
-
-        eventBus.on('propertiesPanel.setDiagnostics', propertiesPanelSetErrorSpy);
 
         // when
-        linting.activate();
+        linting.setErrors(reports);
 
         // then
-        expect(setErrorsSpy).to.have.been.calledOnce;
-        expect(setErrorsSpy).to.have.been.calledWithMatch(reports);
+        const [ report ] = reports;
 
-        expect(propertiesPanelSetErrorSpy).to.have.been.calledOnce;
-        expect(propertiesPanelSetErrorSpy).to.have.been.calledWithMatch({
-          diagnostics: getDiagnostics(reports, serviceTask)
-        });
-
-        expect(overlays.get({ type: 'linting' })).to.have.length(1);
+        expect(diagnostics.get({ source: 'lint' })).to.eql([
+          {
+            ...report,
+            severity: 'error',
+            source: 'lint',
+            propertiesPanel: {
+              entryIds: [ 'taskDefinitionType' ],
+              message: 'Type must be defined.'
+            }
+          }
+        ]);
       }
     ));
 
 
-    it('should deactivate', inject(
-      async function(bpmnjs, elementRegistry, eventBus, linting, lintingAnnotations, overlays, selection) {
+    it('should map category to severity', inject(function(diagnostics, linting) {
+
+      // when
+      linting.setErrors([
+        { id: 'ServiceTask_1', category: 'error', message: 'error' },
+        { id: 'ServiceTask_1', category: 'warn', message: 'warn' },
+        { id: 'ServiceTask_1', category: 'info', message: 'info' }
+      ]);
+
+      // then
+      expect(diagnostics.get({ source: 'lint' }).map(({ severity }) => severity)).to.eql([
+        'error',
+        'warning',
+        'info'
+      ]);
+    }));
+
+
+    it('should not set rule errors', inject(function(diagnostics, linting) {
+
+      // when
+      linting.setErrors([
+        { id: 'ServiceTask_1', category: 'rule-error', message: 'Rule errored.' }
+      ]);
+
+      // then
+      expect(diagnostics.get({ source: 'lint' })).to.be.empty;
+    }));
+
+
+    it('should keep reports of other sources', inject(function(diagnostics, linting) {
+
+      // given
+      diagnostics.set('other', [
+        { id: 'ServiceTask_1', severity: 'warning', message: 'other' }
+      ]);
+
+      // when
+      linting.setErrors([
+        { id: 'ServiceTask_1', category: 'error', message: 'lint' }
+      ]);
+
+      // then
+      expect(diagnostics.get({ source: 'other' })).to.have.length(1);
+      expect(diagnostics.get({ source: 'lint' })).to.have.length(1);
+    }));
+
+
+    it('should show markers', inject(
+      async function(bpmnjs, linting, overlays) {
 
         // given
-        const serviceTask = elementRegistry.get('ServiceTask_1');
-
-        selection.select(serviceTask);
-
         const reports = await linter.lint(bpmnjs.getDefinitions());
 
-        // assume
-        expect(reports).to.have.length(1);
-        expect(getDiagnostics(reports, serviceTask)).not.to.be.empty;
-
+        // when
         linting.setErrors(reports);
 
-        linting.activate();
-
-        // assume
-        expect(overlays.get({ type: 'linting' })).to.have.length(1);
-
-        const setErrorsSpy = sinon.spy(lintingAnnotations, 'setErrors');
-
-        const propertiesPanelSetErrorSpy = sinon.spy();
-
-        eventBus.on('propertiesPanel.setDiagnostics', propertiesPanelSetErrorSpy);
-
-        // when
-        linting.deactivate();
-
         // then
-        expect(setErrorsSpy).to.have.been.calledOnce;
-        expect(setErrorsSpy).to.have.been.calledWithMatch([]);
-
-        expect(propertiesPanelSetErrorSpy).to.have.been.calledOnce;
-        expect(propertiesPanelSetErrorSpy).to.have.been.calledWithMatch({
-          diagnostics: getDiagnostics(reports, serviceTask)
-        });
-
-        expect(overlays.get({ type: 'linting' })).to.have.length(0);
+        expect(overlays.get({ type: 'diagnostics' })).to.have.length(1);
       }
     ));
 
 
-    it('should update linting annotations on selection.changed (active)', inject(
-      async function(bpmnjs, elementRegistry, eventBus, linting, lintingAnnotations, overlays, selection) {
+    it('should keep reports if host hides markers', inject(
+      async function(bpmnjs, diagnostics, diagnosticsCanvasMarkers, elementRegistry, eventBus, linting, overlays, selection) {
+
+        // given
+        const serviceTask = elementRegistry.get('ServiceTask_1');
+
+        const reports = await linter.lint(bpmnjs.getDefinitions());
+
+        linting.setErrors(reports);
+
+        // assume
+        expect(overlays.get({ type: 'diagnostics' })).to.have.length(1);
+
+        const propertiesPanelSetErrorSpy = sinon.spy();
+
+        eventBus.on('propertiesPanel.setDiagnostics', propertiesPanelSetErrorSpy);
+
+        // when
+        diagnosticsCanvasMarkers.toggle(false);
+
+        // then
+
+        expect(overlays.get({ type: 'diagnostics' })).to.have.length(0);
+
+        // reports and properties panel diagnostics are kept
+        expect(diagnostics.get({ source: 'lint' })).to.have.length(1);
+
+        selection.select(serviceTask);
+
+        expect(propertiesPanelSetErrorSpy).to.have.been.calledOnce;
+        expect(propertiesPanelSetErrorSpy).to.have.been.calledWithMatch({
+          diagnostics: getDiagnostics(reports, serviceTask)
+        });
+      }
+    ));
+
+
+    it('should update properties panel diagnostics on selection.changed', inject(
+      async function(bpmnjs, elementRegistry, eventBus, linting, selection) {
 
         // given
         const serviceTask = elementRegistry.get('ServiceTask_1');
@@ -540,13 +594,9 @@ describe('Linting', function() {
         const reports = await linter.lint(bpmnjs.getDefinitions());
 
         // assume
-        expect(reports).to.have.length(1);
+        expect(getDiagnostics(reports, serviceTask)).not.to.be.empty;
 
         linting.setErrors(reports);
-
-        linting.activate();
-
-        const setErrorsSpy = sinon.spy(lintingAnnotations, 'setErrors');
 
         const propertiesPanelSetErrorSpy = sinon.spy();
 
@@ -556,15 +606,10 @@ describe('Linting', function() {
         selection.select(serviceTask);
 
         // then
-        expect(setErrorsSpy).to.have.been.calledOnce;
-        expect(setErrorsSpy).to.have.been.calledWithMatch(reports);
-
         expect(propertiesPanelSetErrorSpy).to.have.been.calledOnce;
         expect(propertiesPanelSetErrorSpy).to.have.been.calledWithMatch({
           diagnostics: getDiagnostics(reports, serviceTask)
         });
-
-        expect(overlays.get({ type: 'linting' })).to.have.length(1);
       }
     ));
 
@@ -583,50 +628,10 @@ describe('Linting', function() {
 
       // when
       linting.setErrors(reports);
-      linting.activate();
 
       // then
-      expect(overlays.get({ type: 'linting' })).to.have.length(0);
+      expect(overlays.get({ type: 'diagnostics' })).to.have.length(0);
     }));
-
-
-    it('should not update linting annotations on selection.changed (not active)', inject(
-      async function(bpmnjs, elementRegistry, eventBus, linting, lintingAnnotations, overlays, selection) {
-
-        // given
-        const serviceTask = elementRegistry.get('ServiceTask_1');
-
-        const reports = await linter.lint(bpmnjs.getDefinitions());
-
-        // assume
-        expect(reports).to.have.length(1);
-
-        linting.setErrors(reports);
-
-        linting.deactivate();
-
-        const setErrorsSpy = sinon.spy(lintingAnnotations, 'setErrors');
-
-        const propertiesPanelSetErrorSpy = sinon.spy();
-
-        eventBus.on('propertiesPanel.setDiagnostics', propertiesPanelSetErrorSpy);
-
-        // when
-        selection.select(serviceTask);
-
-        // then
-        expect(setErrorsSpy).to.have.been.calledOnce;
-        expect(setErrorsSpy).to.have.been.calledWithMatch([]);
-
-        expect(propertiesPanelSetErrorSpy).to.have.been.calledOnce;
-        expect(propertiesPanelSetErrorSpy).to.have.been.calledWithMatch({
-          diagnostics: getDiagnostics(reports, serviceTask)
-        });
-
-        expect(overlays.get({ type: 'linting' })).to.have.length(0);
-      }
-    ));
-
 
     describe('show error', function() {
 
@@ -655,7 +660,6 @@ describe('Linting', function() {
 
           linting.setErrors(reports);
 
-          linting.activate();
 
           const propertiesPanelSetErrorSpy = sinon.spy();
 
@@ -711,7 +715,6 @@ describe('Linting', function() {
             .returns('custom-entry-my.template-1');
 
           linting.setErrors([ report ]);
-          linting.activate();
 
           const propertiesPanelShowEntrySpy = sinon.spy();
 
@@ -755,7 +758,6 @@ describe('Linting', function() {
             .returns('custom-entry-my.template-1');
 
           linting.setErrors([ report ]);
-          linting.activate();
 
           const propertiesPanelSetErrorSpy = sinon.spy();
 
@@ -804,7 +806,6 @@ describe('Linting', function() {
             .callsFake((element, path) => `custom-entry-my.template-${ path[ path.length - 2 ] }`);
 
           linting.setErrors([ report ]);
-          linting.activate();
 
           const propertiesPanelSetErrorSpy = sinon.spy();
 
@@ -842,7 +843,6 @@ describe('Linting', function() {
           ];
 
           linting.setErrors(reports);
-          linting.activate();
 
           selection.select(serviceTask);
 
@@ -859,8 +859,8 @@ describe('Linting', function() {
       ));
 
 
-      it('should show error on lintingAnnotations.click', inject(
-        async function(bpmnjs, elementRegistry, eventBus, linting, selection) {
+      it('should show error on marker click', inject(
+        async function(bpmnjs, elementRegistry, eventBus, linting, overlays, selection) {
 
           // given
           const serviceTask = elementRegistry.get('ServiceTask_1');
@@ -872,7 +872,6 @@ describe('Linting', function() {
 
           linting.setErrors(reports);
 
-          linting.activate();
 
           const propertiesPanelSetErrorSpy = sinon.spy();
 
@@ -883,7 +882,9 @@ describe('Linting', function() {
           eventBus.on('propertiesPanel.showEntry', propertiesPanelShowEntrySpy);
 
           // when
-          eventBus.fire('lintingAnnotations.click', { report: reports[ 0 ] });
+          const [ overlay ] = overlays.get({ type: 'diagnostics' });
+
+          overlay.html.querySelector('.bjs-diagnostics-marker').click();
 
           // TODO(philippfromme): remove timeout once properties panel is fixed
           clock.tick();
@@ -932,7 +933,6 @@ describe('Linting', function() {
             ];
 
             linting.setErrors(reports);
-            linting.activate();
 
             // when
             linting.showError(reports[ 0 ]);
@@ -972,7 +972,6 @@ describe('Linting', function() {
 
             linting.setErrors(reports);
 
-            linting.activate();
 
             const propertiesPanelSetErrorSpy = sinon.spy();
 
@@ -1033,7 +1032,6 @@ describe('Linting', function() {
 
           linting.setErrors(reports);
 
-          linting.activate();
 
           canvas.viewbox({
             x: 10000,
@@ -1066,7 +1064,6 @@ describe('Linting', function() {
 
           linting.setErrors(reports);
 
-          linting.activate();
 
           const scrollToElementSpy = sinon.spy(canvas, 'scrollToElement');
 
@@ -1097,7 +1094,6 @@ describe('Linting', function() {
 
           linting.setErrors(reports);
 
-          linting.activate();
 
           const scrollToElementSpy = sinon.spy(canvas, 'scrollToElement');
 
@@ -1124,7 +1120,6 @@ describe('Linting', function() {
 
           linting.setErrors(reports);
 
-          linting.activate();
 
           canvas.viewbox({
             x: 10000,
@@ -1467,27 +1462,6 @@ describe('Linting', function() {
   });
 
 
-  describe('Camunda Cloud - config', function() {
-
-    beforeEach(bootstrapModeler(diagramXMLCloud, {
-      additionalModules: [
-        lintingModule
-      ],
-      linting: {
-        active: true
-      }
-    }));
-
-
-    it('should be active if configured', inject(function(linting) {
-
-      // then
-      expect(linting.isActive()).to.be.true;
-    }));
-
-  });
-
-
   describe('Camunda Cloud - entry resolution fallback', function() {
 
     // a finding as baked by the headless linter: a moddle `path` plus the
@@ -1506,10 +1480,11 @@ describe('Linting', function() {
     describe('without a properties panel', function() {
 
       // the properties panel is an optional peer dependency; without it,
-      // `injector.get('propertiesPanel', false)` yields nothing and resolution
-      // degrades to the statically derived ids
+      // diagnostics does not wire the panel, while lint reports still carry
+      // the statically derived ids for hosts that add one later
       beforeEach(bootstrapModeler(diagramXMLCloud, {
         additionalModules: [
+          diagnosticsModule,
           lintingModule
         ],
         moddleExtensions: {
@@ -1518,56 +1493,44 @@ describe('Linting', function() {
       }));
 
 
-      it('should fall back to static ids for panel errors', inject(
-        function(elementRegistry, linting, selection, eventBus) {
+      it('should provide static ids as fallback', inject(function(diagnostics, linting) {
 
-          // given
-          const serviceTask = elementRegistry.get('ServiceTask_1');
+        // when
+        linting.setErrors([ report ]);
 
-          linting.setErrors([ report ]);
-          linting.activate();
-
-          const propertiesPanelSetErrorSpy = sinon.spy();
-
-          eventBus.on('propertiesPanel.setDiagnostics', propertiesPanelSetErrorSpy);
-
-          // when
-          selection.select(serviceTask);
-
-          // then
-          expect(propertiesPanelSetErrorSpy).to.have.been.calledWithMatch({
-            diagnostics: {
-              'ServiceTask_1-input-0-source': [ { severity: 'error', message: 'Invalid.' } ]
-            }
-          });
-        }
-      ));
+        // then
+        expect(diagnostics.get({ source: 'lint' })[ 0 ].propertiesPanel.entryIds).to.eql([
+          'ServiceTask_1-input-0-source'
+        ]);
+      }));
 
 
-      it('should fall back to static ids for shown entry', inject(
-        function(linting, eventBus) {
+      it('should not fire properties panel events', inject(
+        function(elementRegistry, eventBus, linting, selection) {
 
           // given
           const clock = sinon.useFakeTimers();
 
-          linting.setErrors([ report ]);
-          linting.activate();
+          const spy = sinon.spy();
 
-          const propertiesPanelShowEntrySpy = sinon.spy();
+          eventBus.on([ 'propertiesPanel.setDiagnostics', 'propertiesPanel.showEntry' ], spy);
 
-          eventBus.on('propertiesPanel.showEntry', propertiesPanelShowEntrySpy);
+          try {
 
-          // when
-          linting.showError(report);
+            // when
+            linting.setErrors([ report ]);
 
-          clock.tick();
+            selection.select(elementRegistry.get('ServiceTask_1'));
+
+            linting.showError(report);
+
+            clock.tick();
+          } finally {
+            clock.restore();
+          }
 
           // then
-          expect(propertiesPanelShowEntrySpy).to.have.been.calledWithMatch({
-            id: 'ServiceTask_1-input-0-source'
-          });
-
-          clock.restore();
+          expect(spy).not.to.have.been.called;
         }
       ));
 
@@ -1598,7 +1561,6 @@ describe('Linting', function() {
           const serviceTask = elementRegistry.get('ServiceTask_1');
 
           linting.setErrors([ report ]);
-          linting.activate();
 
           const propertiesPanelSetErrorSpy = sinon.spy();
 
@@ -1626,23 +1588,24 @@ describe('Linting', function() {
           propertiesPanel.getEntryId = undefined;
 
           linting.setErrors([ report ]);
-          linting.activate();
 
           const propertiesPanelShowEntrySpy = sinon.spy();
 
           eventBus.on('propertiesPanel.showEntry', propertiesPanelShowEntrySpy);
 
           // when
-          linting.showError(report);
+          try {
+            linting.showError(report);
 
-          clock.tick();
+            clock.tick();
+          } finally {
+            clock.restore();
+          }
 
           // then
           expect(propertiesPanelShowEntrySpy).to.have.been.calledWithMatch({
             id: 'ServiceTask_1-input-0-source'
           });
-
-          clock.restore();
         }
       ));
 

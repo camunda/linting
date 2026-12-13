@@ -6,6 +6,18 @@ All notable changes to [@camunda/linting](https://github.com/camunda/linting) ar
 
 ___Note:__ Yet to be released changes appear here._
 
+* `FEAT`: provide lint reports as `lint` source of `bpmn-js-diagnostics`
+* `FEAT`: add `toDiagnosticsReport` utility
+* `DEPS`: add `bpmn-js-diagnostics@^0.1.0` peer dependency
+
+### Breaking Changes
+
+* Canvas markers, properties panel diagnostics and navigation are provided by `bpmn-js-diagnostics`. Hosts must install it, add its module next to the linting module and import `bpmn-js-diagnostics/assets/bpmn-js-diagnostics.css`.
+* Marker visibility is controlled by the host via `diagnosticsCanvasMarkers.toggle(visible)` or `config.diagnosticsCanvasMarkers.visible`; markers are shown by default.
+* `linting.activate`, `linting.deactivate`, `linting.isActive` and the `linting.active` configuration are removed.
+* The `lintingAnnotations` service and the `lintingAnnotations.click` event are removed; markers render as overlays of type `diagnostics` instead of `linting`.
+* `assets/linting.css` and `lib/modeler/OverlayComponent` (`renderIcon`, `IconComponent`) are removed.
+
 ## 4.4.0
 
 * `DEPS`: update to `camunda-bpmn-moddle@8.0.2`
