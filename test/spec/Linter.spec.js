@@ -14,7 +14,9 @@ import simpleXML from './simple.bpmn';
 import missingDiXML from './simple-no-di.bpmn';
 import correctnessXML from './correctness.bpmn';
 import noExecutionPlatformXML from './no-execution-platform.bpmn';
-import collaborationELXML from './modeler/linting-collaboration-el.bpmn';
+import collaborationELXML from './linting-collaboration-el.bpmn';
+import duplicateHeadersXML from './linting-duplicate-headers-cloud.bpmn';
+import configuredXML from './linting-cloud-configured.bpmn';
 import camundaCloud10XML from './camunda-cloud-1-0.bpmn';
 import camundaCloud10ErrorsXML from './camunda-cloud-1-0-errors.bpmn';
 import camundaCloud11XML from './camunda-cloud-1-1.bpmn';
@@ -112,10 +114,10 @@ describe('Linter', function() {
       const { root } = await createModdle(noExecutionPlatformXML);
 
       // when
-      const reports = await linter.lint(root);
+      const result = await linter.lint(root);
 
       // then
-      expect(reports).to.be.empty;
+      expect(result).to.eql({ reports: [], ruleErrors: [] });
     });
 
 
@@ -125,7 +127,7 @@ describe('Linter', function() {
       const { root } = await createModdle(camundaCloud10ErrorsXML);
 
       // when
-      const reports = await linter.lint(root);
+      const { reports } = await linter.lint(root);
 
       // then
       reports.forEach(report => {
@@ -140,12 +142,115 @@ describe('Linter', function() {
       const { root } = await createModdle(camundaCloud10ErrorsXML);
 
       // when
-      const reports = await linter.lint(root);
+      const { reports } = await linter.lint(root);
 
       // then
       reports.forEach(report => {
-        expect(report.meta.documentation.url).to.exist;
+        expect(report.documentation.url).to.exist;
       });
+    });
+
+
+    for (const [ category, severity ] of [ [ 'error', 'error' ], [ 'warn', 'warning' ], [ 'info', 'info' ] ]) {
+
+      it(`should return ${ severity } diagnostics with entry hints`, async function() {
+
+        // given
+        const path = [ 'extensionElements', 'values', 0, 'decisionId' ];
+        const paths = [ path, [ 'extensionElements', 'values', 0, 'bindingType' ] ];
+        const rule = () => ({
+          meta: { documentation: { url: 'https://example.com/rule' } },
+          check(node, reporter) {
+            if (node.id === 'ServiceTask_1') {
+              reporter.report(node.id, 'A raw diagram message.', {
+                path,
+                paths,
+                data: { custom: true },
+                name: 'Task name',
+                propertiesPanel: { entryIds: [ 'decisionId' ] }
+              });
+            }
+          }
+        });
+
+        const linter = new Linter({
+          plugins: [ {
+            config: { rules: { 'foo/test': category } },
+            resolver: new StaticResolver({ 'rule:bpmnlint-plugin-foo/test': rule })
+          } ]
+        });
+
+        // when
+        const { reports, ruleErrors } = await linter.lint(simpleXML);
+
+        // then
+        expect(ruleErrors).to.be.empty;
+        expect(reports.find(report => report.rule === 'foo/test')).to.eql({
+          id: 'ServiceTask_1',
+          name: 'Task name',
+          path,
+          paths,
+          data: { custom: true },
+          severity,
+          message: 'A raw diagram message.',
+          documentation: { url: 'https://example.com/rule' },
+          executionPlatform: 'Camunda Cloud',
+          executionPlatformVersion: '8.0.0',
+          rule: 'foo/test',
+          propertiesPanel: {
+            entryIds: [ 'decisionId' ],
+            message: 'Decision ID must be defined.'
+          }
+        });
+      });
+
+    }
+
+
+    it('should retain paths and entry hints for duplicate headers', async function() {
+
+      // when
+      const { reports, ruleErrors } = await linter.lint(duplicateHeadersXML);
+
+      // then
+      expect(ruleErrors).to.be.empty;
+      const report = reports.find(report => report.rule === 'camunda-compat/duplicate-task-headers');
+
+      expect(report).to.include({ id: 'ServiceTask_1', severity: 'error' });
+      expect(report.paths).to.have.length(2);
+      expect(report.propertiesPanel.entryIds).to.eql([
+        'ServiceTask_1-header-0-key',
+        'ServiceTask_1-header-1-key'
+      ]);
+    });
+
+
+    it('should retain configured Camunda entry mappings', async function() {
+
+      // when
+      const { reports, ruleErrors } = await linter.lint(configuredXML);
+
+      // then
+      expect(ruleErrors).to.be.empty;
+      expect(reports).not.to.be.empty;
+      const entries = [
+        [ 'ServiceTask_1', [ 'extensionElements', 'values', 0, 'retries' ], 'taskDefinitionRetries' ],
+        [ 'CallActivity_1', [ 'extensionElements', 'values', 0, 'processId' ], 'targetProcessId' ],
+        [ 'MessageEvent_1', [ 'eventDefinitions', 0, 'messageRef', 'extensionElements', 'values', 0, 'correlationKey' ], 'messageSubscriptionCorrelationKey' ]
+      ];
+
+      for (const [ id, path, entryId ] of entries) {
+        const report = reports.find(report => report.id === id && JSON.stringify(report.path) === JSON.stringify(path));
+
+        expect(report, `finding on ${ id }`).to.exist;
+        expect(report.propertiesPanel.entryIds).to.eql([ entryId ]);
+      }
+
+      const documentationReport = reports.find(report => report.id === 'Tool_Bedrock'
+        && report.rule === 'camunda-compat/agent-tool-documentation');
+
+      expect(documentationReport.path).to.eql([ 'documentation' ]);
+      expect(documentationReport.severity).to.equal('warning');
     });
 
 
@@ -155,7 +260,7 @@ describe('Linter', function() {
       const { root } = await createModdle(collaborationELXML);
 
       // when
-      const reports = await linter.lint(root);
+      const { reports } = await linter.lint(root);
 
       // then
       const report = reports.find(report => report.rule === 'camunda-compat/execution-listener');
@@ -194,14 +299,12 @@ describe('Linter', function() {
       const { root } = await createModdle(simpleXML);
 
       // when
-      const reports = await linter.lint(root);
+      const { reports, ruleErrors } = await linter.lint(root);
 
       // then
-      expect(reports).to.have.length(2);
-
-      expect(reports.find(({ category, message }) => {
-        return category === 'rule-error' && message === 'Rule error';
-      })).to.exist;
+      expect(reports).to.have.length(1);
+      expect(reports[ 0 ].severity).to.equal('error');
+      expect(ruleErrors).to.eql([ { rule: 'foo/rule-error', message: 'Rule error' } ]);
     });
 
 
@@ -233,7 +336,7 @@ describe('Linter', function() {
               const { root } = await createModdle(xml);
 
               // when
-              const reports = await linter.lint(root);
+              const { reports } = await linter.lint(root);
 
               // then
               expect(reports).to.be.empty;
@@ -246,7 +349,7 @@ describe('Linter', function() {
               const { root } = await createModdle(errorsXML);
 
               // when
-              const reports = await linter.lint(root);
+              const { reports } = await linter.lint(root);
 
               // then
               expect(reports).not.to.be.empty;
@@ -260,7 +363,7 @@ describe('Linter', function() {
             it('should not have errors', async function() {
 
               // when
-              const reports = await linter.lint(xml);
+              const { reports } = await linter.lint(xml);
 
               // then
               expect(reports).to.be.empty;
@@ -270,7 +373,7 @@ describe('Linter', function() {
             it('should have errors', async function() {
 
               // when
-              const reports = await linter.lint(errorsXML);
+              const { reports } = await linter.lint(errorsXML);
 
               // then
               expect(reports).not.to.be.empty;
@@ -302,7 +405,7 @@ describe('Linter', function() {
         const { root } = await createModdleCamundaPlatform(camundaPlatform717XML);
 
         // when
-        const reports = await linter.lint(root);
+        const { reports } = await linter.lint(root);
 
         // then
         expect(reports).to.be.empty;
@@ -321,7 +424,7 @@ describe('Linter', function() {
               const { root } = await createModdleCamundaPlatform(xml);
 
               // when
-              const reports = await linter.lint(root);
+              const { reports } = await linter.lint(root);
 
               // then
               expect(reports).to.be.empty;
@@ -334,7 +437,7 @@ describe('Linter', function() {
               const { root } = await createModdleCamundaPlatform(errorsXML);
 
               // when
-              const reports = await linter.lint(root);
+              const { reports } = await linter.lint(root);
 
               // then
               expect(reports).not.to.be.empty;
@@ -348,7 +451,7 @@ describe('Linter', function() {
             it('should not have errors', async function() {
 
               // when
-              const reports = await linter.lint(xml);
+              const { reports } = await linter.lint(xml);
 
               // then
               expect(reports).to.be.empty;
@@ -358,7 +461,7 @@ describe('Linter', function() {
             it('should have errors', async function() {
 
               // when
-              const reports = await linter.lint(errorsXML);
+              const { reports } = await linter.lint(errorsXML);
 
               // then
               expect(reports).not.to.be.empty;
@@ -385,7 +488,7 @@ describe('Linter', function() {
       it('should flag unresolvable secret reference from Camunda 8.10', async function() {
 
         // when
-        const reports = await linter.lint(unresolvableSecretReference810XML);
+        const { reports } = await linter.lint(unresolvableSecretReference810XML);
 
         // then
         const report = reports.find(report => report.rule === 'camunda-compat/unresolvable-secret-reference');
@@ -397,7 +500,7 @@ describe('Linter', function() {
       it('should flag unresolvable secret reference in Camunda 8.11', async function() {
 
         // when
-        const reports = await linter.lint(unresolvableSecretReference811XML);
+        const { reports } = await linter.lint(unresolvableSecretReference811XML);
 
         // then
         const report = reports.find(report => report.rule === 'camunda-compat/unresolvable-secret-reference');
@@ -409,7 +512,7 @@ describe('Linter', function() {
       it('should not flag unresolvable secret reference before Camunda 8.10', async function() {
 
         // when
-        const reports = await linter.lint(unresolvableSecretReference89XML);
+        const { reports } = await linter.lint(unresolvableSecretReference89XML);
 
         // then
         const report = reports.find(report => report.rule === 'camunda-compat/unresolvable-secret-reference');
@@ -476,7 +579,7 @@ describe('Linter', function() {
       const { root } = await createModdle(simpleXML);
 
       // when
-      const reports = await linter.lint(root);
+      const { reports } = await linter.lint(root);
 
       // then
       expect(reports).to.have.length(2);
@@ -497,7 +600,7 @@ describe('Linter', function() {
       const { root } = await createModdle(simpleXML);
 
       // when
-      const reports = await linter.lint(root);
+      const { reports } = await linter.lint(root);
 
       // then
       expect(reports).to.have.length(3);
@@ -521,7 +624,7 @@ describe('Linter', function() {
       const { root } = await createModdle(missingDiXML);
 
       // when
-      const reports = await linter.lint(root);
+      const { reports } = await linter.lint(root);
 
       // then
       expect(reports).to.have.length(2);
@@ -544,7 +647,7 @@ describe('Linter', function() {
       const { root } = await createModdle(missingDiXML);
 
       // when
-      const reports = await linter.lint(root);
+      const { reports } = await linter.lint(root);
 
       // then
       expect(reports).to.have.length(2);
@@ -561,7 +664,7 @@ describe('Linter', function() {
       const { root } = await createModdle(correctnessXML);
 
       // when
-      const reports = await linter.lint(root);
+      const { reports } = await linter.lint(root);
 
       // then
       expect(reports).to.have.length(7);

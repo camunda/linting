@@ -4,8 +4,7 @@ import { Linter } from '../../..';
 
 import {
   getEntryIds,
-  getErrorMessage,
-  toDiagnosticsReport
+  getErrorMessage
 } from '../../../lib/utils/properties-panel';
 
 import {
@@ -21,7 +20,7 @@ import {
 import propertiesPanelXML from './properties-panel.bpmn';
 import propertiesPanelInfoXML from './properties-panel-info.bpmn';
 import propertiesPanelPlatformXML from './properties-panel-platform.bpmn';
-import collaborationELXML from '../modeler/linting-collaboration-el.bpmn';
+import collaborationELXML from '../linting-collaboration-el.bpmn';
 
 describe('utils/properties-panel', function() {
 
@@ -1548,34 +1547,6 @@ describe('utils/properties-panel', function() {
               expectErrorMessage('timerEventDefinitionValue', message, report);
             });
 
-
-            it(`${ property } diagnostic message`, async function() {
-
-              // given
-              const node = createElement('bpmn:StartEvent', {
-                id: 'StartEvent_1',
-                eventDefinitions: [
-                  createElement('bpmn:TimerEventDefinition', {
-                    [ property ]: createElement('bpmn:FormalExpression', { body })
-                  })
-                ]
-              });
-
-              createElement('bpmn:Process', { flowElements: [ node ] });
-
-              const { default: rule } = await import('bpmnlint-plugin-camunda-compat/rules/camunda-cloud/timer-past-date');
-
-              const report = await getLintError(node, rule, { version: '8.6' });
-
-              // when
-              const diagnostic = toDiagnosticsReport(report);
-
-              // then
-              expect(diagnostic.path).to.eql([ 'eventDefinitions', 0, property ]);
-              expect(diagnostic.propertiesPanel.message).to.equal(
-                property === 'timeCycle' ? 'Should start in the future.' : 'Should be in the future.'
-              );
-            });
 
           });
 
@@ -3539,7 +3510,7 @@ describe('utils/properties-panel', function() {
     });
 
 
-    describe('#toDiagnosticsReport', function() {
+    describe('Linter reports', function() {
 
       it('should translate service task and call activity findings', async function() {
 
@@ -3548,11 +3519,11 @@ describe('utils/properties-panel', function() {
 
         const { root } = await createModdle(propertiesPanelXML);
 
-        const reports = await linter.lint(root);
+        const { reports } = await linter.lint(root);
 
         // when
-        const taskDiagnostic = toDiagnosticsReport(reports.find(({ id }) => id === 'ServiceTask_1'));
-        const callDiagnostic = toDiagnosticsReport(reports.find(({ id }) => id === 'CallActivity_1'));
+        const taskDiagnostic = reports.find(({ id }) => id === 'ServiceTask_1');
+        const callDiagnostic = reports.find(({ id }) => id === 'CallActivity_1');
 
         // then
         expect(taskDiagnostic).to.include({ severity: 'error' });
@@ -3568,32 +3539,6 @@ describe('utils/properties-panel', function() {
       });
 
 
-      it('should derive the message from the static entry hint', function() {
-
-        // given
-        // a finding as baked by the headless linter: a moddle `path` plus the
-        // statically derived (render-agnostic) logical id
-        const report = {
-          id: 'BusinessRuleTask_1',
-          category: 'error',
-          message: 'A raw diagram message.',
-          path: [ 'extensionElements', 'values', 0, 'decisionId' ],
-          propertiesPanel: {
-            entryIds: [ 'decisionId' ]
-          }
-        };
-
-        // when
-        const diagnostic = toDiagnosticsReport(report);
-
-        // then
-        expect(diagnostic.propertiesPanel).to.eql({
-          entryIds: [ 'decisionId' ],
-          message: 'Decision ID must be defined.'
-        });
-      });
-
-
       it('should retain participant-prefixed entry hints for process findings', async function() {
 
         // given
@@ -3601,10 +3546,10 @@ describe('utils/properties-panel', function() {
 
         const { root } = await createModdle(collaborationELXML);
 
-        const reports = await linter.lint(root);
+        const { reports } = await linter.lint(root);
 
         // when
-        const diagnostic = toDiagnosticsReport(reports.find(({ id }) => id === 'Process_1'));
+        const diagnostic = reports.find(({ id }) => id === 'Process_1');
 
         // then
         expect(diagnostic.propertiesPanel).to.eql({
@@ -3631,10 +3576,10 @@ describe('utils/properties-panel', function() {
 
         const { root } = await createModdle(propertiesPanelInfoXML);
 
-        const reports = await linter.lint(root);
+        const { reports } = await linter.lint(root);
 
         // when
-        const diagnostic = toDiagnosticsReport(reports.find(({ id }) => id === 'Task_1'));
+        const diagnostic = reports.find(({ id }) => id === 'Task_1');
 
         // then
         expect(diagnostic.severity).to.equal('warning');
@@ -3651,7 +3596,7 @@ describe('utils/properties-panel', function() {
 
   describe('Camunda Platform (Camunda 7)', function() {
 
-    describe('#toDiagnosticsReport', function() {
+    describe('Linter reports', function() {
 
       it('should resolve historyTimeToLive to an entry id', async function() {
 
@@ -3660,10 +3605,10 @@ describe('utils/properties-panel', function() {
 
         const { root } = await createModdle(propertiesPanelPlatformXML, 'camunda-platform');
 
-        const reports = await linter.lint(root);
+        const { reports } = await linter.lint(root);
 
         // when
-        const diagnostic = toDiagnosticsReport(reports.find(({ id }) => id === root.rootElements[ 0 ].id));
+        const diagnostic = reports.find(({ id }) => id === root.rootElements[ 0 ].id);
 
         // then
         expect(diagnostic.severity).to.equal('info');

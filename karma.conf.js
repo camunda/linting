@@ -4,8 +4,6 @@
 // any of [ 'ChromeHeadless', 'Chrome', 'Firefox' ]
 var browsers = (process.env.TEST_BROWSERS || 'ChromeHeadless').split(',');
 
-var singleStart = process.env.SINGLE_START;
-
 var path = require('path');
 
 var absoluteBasePath = path.resolve(__dirname);
@@ -27,21 +25,18 @@ module.exports = function(karma) {
     ],
 
     files: [
-      { pattern: 'assets/**/*', included: false, served: true },
       suite
     ],
 
     preprocessors: {
-      [suite]: [ 'webpack', 'env' ]
+      [suite]: [ 'webpack' ]
     },
 
     reporters: [ 'tldr' ],
 
-    browsers: singleStart ? browsers.concat('Debug') : browsers,
+    browsers,
 
     browserNoActivityTimeout: 30000,
-
-    envPreprocessor: singleStart ? [ 'SINGLE_START' ] : [],
 
     autoWatch: false,
     singleRun: true,
@@ -52,7 +47,7 @@ module.exports = function(karma) {
       module: {
         rules: [
           {
-            test: /\.(css|bpmn)$/,
+            test: /\.bpmn$/,
             type: 'asset/source'
           },
           {

@@ -6,18 +6,27 @@ All notable changes to [@camunda/linting](https://github.com/camunda/linting) ar
 
 ___Note:__ Yet to be released changes appear here._
 
-* `FEAT`: provide lint reports as `lint` source of `bpmn-js-diagnostics`
-* `FEAT`: add `toDiagnosticsReport` utility
-* `DEPS`: add `bpmn-js-diagnostics@^0.1.0` peer dependency
+* `FEAT`: return diagnostics directly from `Linter`, separating rule failures
+* `DEPS`: remove modeler and properties-panel dependencies
 
 ### Breaking Changes
 
-* Canvas markers, properties panel diagnostics and navigation are provided by `bpmn-js-diagnostics`. Hosts must install it, add its module next to the linting module and import `bpmn-js-diagnostics/assets/bpmn-js-diagnostics.css`.
-* Marker visibility is controlled by the host via `diagnosticsCanvasMarkers.toggle(visible)` or `config.diagnosticsCanvasMarkers.visible`; markers are shown by default.
-* `linting.activate`, `linting.deactivate`, `linting.isActive` and the `linting.active` configuration are removed.
-* The `lintingAnnotations` service and the `lintingAnnotations.click` event are removed; markers render as overlays of type `diagnostics` instead of `linting`.
-* `assets/linting.css` and `lib/modeler/OverlayComponent` (`renderIcon`, `IconComponent`) are removed.
-* `getDiagnostics` and `getReportEntryIds` from `lib/utils/properties-panel` are removed; use the shared diagnostics bridge.
+The next release is **5.0.0**.
+
+* `lint()` returns `{ reports, ruleErrors }`, not an array. Reports use `severity` instead of `category` (`warn` becomes `warning`) and `documentation` instead of `meta.documentation`. Rule failures are separate `{ rule, message }` objects; hosts must surface them outside diagram diagnostics.
+* `@camunda/linting/modeler`, its services and events, `lib/modeler/OverlayComponent`, `assets/linting.css`, and the `getDiagnostics` / `getReportEntryIds` helpers are removed. Hosts configure `bpmn-js-diagnostics` for markers, properties-panel integration and navigation:
+
+```javascript
+const { reports, ruleErrors } = await linter.lint(xml);
+diagnostics.set('lint', reports); // replaces linting.setErrors(reports)
+diagnostics.show(report); // replaces linting.showError(report)
+```
+
+* Activation methods and `linting.active` configuration are removed. Use `config.diagnosticsCanvasMarkers.visible` for initial visibility or:
+
+```javascript
+modeler.get('diagnosticsCanvasMarkers').toggle(false); // true to show
+```
 
 ## 4.4.0
 
