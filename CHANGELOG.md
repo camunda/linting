@@ -17,6 +17,7 @@ ___Note:__ Yet to be released changes appear here._
 * `linting.activate`, `linting.deactivate`, `linting.isActive` and the `linting.active` configuration are removed.
 * The `lintingAnnotations` service and the `lintingAnnotations.click` event are removed; markers render as overlays of type `diagnostics` instead of `linting`.
 * `assets/linting.css` and `lib/modeler/OverlayComponent` (`renderIcon`, `IconComponent`) are removed.
+* `getDiagnostics` and `getReportEntryIds` from `lib/utils/properties-panel` are removed; use the shared diagnostics bridge.
 
 ## 4.4.0
 

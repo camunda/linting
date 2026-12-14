@@ -5,7 +5,7 @@ import { Linter } from '../../..';
 import {
   getEntryIds,
   getErrorMessage,
-  getDiagnostics
+  toDiagnosticsReport
 } from '../../../lib/utils/properties-panel';
 
 import {
@@ -1549,7 +1549,7 @@ describe('utils/properties-panel', function() {
             });
 
 
-            it(`${ property } diagnostics via resolved entry id`, async function() {
+            it(`${ property } diagnostic message`, async function() {
 
               // given
               const node = createElement('bpmn:StartEvent', {
@@ -1568,11 +1568,11 @@ describe('utils/properties-panel', function() {
               const report = await getLintError(node, rule, { version: '8.6' });
 
               // when
-              const diagnostics = getDiagnostics([ report ], { businessObject: node }, () => 'timerEventDefinitionValue');
+              const diagnostic = toDiagnosticsReport(report);
 
               // then
-              expect(diagnostics.timerEventDefinitionValue).to.have.length(1);
-              expect(diagnostics.timerEventDefinitionValue[ 0 ].message).to.equal(
+              expect(diagnostic.path).to.eql([ 'eventDefinitions', 0, property ]);
+              expect(diagnostic.propertiesPanel.message).to.equal(
                 property === 'timeCycle' ? 'Should start in the future.' : 'Should be in the future.'
               );
             });
@@ -3539,9 +3539,9 @@ describe('utils/properties-panel', function() {
     });
 
 
-    describe('#getDiagnostics', function() {
+    describe('#toDiagnosticsReport', function() {
 
-      it('should return diagnostics', async function() {
+      it('should translate service task and call activity findings', async function() {
 
         // given
         const linter = new Linter();
@@ -3551,28 +3551,24 @@ describe('utils/properties-panel', function() {
         const reports = await linter.lint(root);
 
         // when
-        let element = root.rootElements[ 0 ].flowElements.find(({ id }) => id === 'ServiceTask_1');
-
-        let diagnostics = getDiagnostics(reports, element);
+        const taskDiagnostic = toDiagnosticsReport(reports.find(({ id }) => id === 'ServiceTask_1'));
+        const callDiagnostic = toDiagnosticsReport(reports.find(({ id }) => id === 'CallActivity_1'));
 
         // then
-        expect(diagnostics).to.eql({
-          taskDefinitionType: [ { severity: 'error', message: 'Type must be defined.' } ]
+        expect(taskDiagnostic).to.include({ severity: 'error' });
+        expect(taskDiagnostic.propertiesPanel).to.eql({
+          entryIds: [ 'taskDefinitionType' ],
+          message: 'Type must be defined.'
         });
-
-        // when
-        element = root.rootElements[ 0 ].flowElements.find(({ id }) => id === 'CallActivity_1');
-
-        diagnostics = getDiagnostics(reports, element);
-
-        // then
-        expect(diagnostics).to.eql({
-          targetProcessId: [ { severity: 'error', message: 'Process ID must be defined.' } ]
+        expect(callDiagnostic).to.include({ severity: 'error' });
+        expect(callDiagnostic.propertiesPanel).to.eql({
+          entryIds: [ 'targetProcessId' ],
+          message: 'Process ID must be defined.'
         });
       });
 
 
-      it('should key the message off the finding, not the resolved entry id', async function() {
+      it('should derive the message from the static entry hint', function() {
 
         // given
         // a finding as baked by the headless linter: a moddle `path` plus the
@@ -3587,25 +3583,18 @@ describe('utils/properties-panel', function() {
           }
         };
 
-        const element = createElement('bpmn:BusinessRuleTask', { id: 'BusinessRuleTask_1' });
-
-        // a template-bound field: the panel resolves the finding's location to a
-        // custom element-template entry rather than the standard `decisionId`
-        const resolveEntryId = () => 'custom-entry-my.template-1';
-
         // when
-        const diagnostics = getDiagnostics([ report ], element, resolveEntryId);
+        const diagnostic = toDiagnosticsReport(report);
 
         // then
-        // the corrected message travels to the template entry unchanged — it is
-        // derived from the finding, not from the (render-specific) entry id
-        expect(diagnostics).to.eql({
-          'custom-entry-my.template-1': [ { severity: 'error', message: 'Decision ID must be defined.' } ]
+        expect(diagnostic.propertiesPanel).to.eql({
+          entryIds: [ 'decisionId' ],
+          message: 'Decision ID must be defined.'
         });
       });
 
 
-      it('should return diagnostics for participant (expanded participant)', async function() {
+      it('should retain participant-prefixed entry hints for process findings', async function() {
 
         // given
         const linter = new Linter();
@@ -3615,15 +3604,12 @@ describe('utils/properties-panel', function() {
         const reports = await linter.lint(root);
 
         // when
-        const collaboration = root.rootElements.find(({ $type }) => $type === 'bpmn:Collaboration');
-
-        const participant = collaboration.participants.find(({ id }) => id === 'Participant_1');
-
-        const diagnostics = getDiagnostics(reports, participant);
+        const diagnostic = toDiagnosticsReport(reports.find(({ id }) => id === 'Process_1'));
 
         // then
-        expect(diagnostics).to.eql({
-          'Participant_1-executionListener-0-listenerType': [ { severity: 'error', message: 'Must be defined.' } ]
+        expect(diagnostic.propertiesPanel).to.eql({
+          entryIds: [ 'Participant_1-executionListener-0-listenerType' ],
+          message: 'Must be defined.'
         });
       });
 
@@ -3648,73 +3634,13 @@ describe('utils/properties-panel', function() {
         const reports = await linter.lint(root);
 
         // when
-        const element = root.rootElements[ 0 ].flowElements.find(({ id }) => id === 'Task_1');
-
-        const diagnostics = getDiagnostics(reports, element);
+        const diagnostic = toDiagnosticsReport(reports.find(({ id }) => id === 'Task_1'));
 
         // then
-        expect(diagnostics).to.eql({
-          'Task_1-extensionProperty-0-value': [ {
-            severity: 'warning',
-            message: 'Property <value> uses deprecated secret expression format secrets.SECRET, use {{secrets.SECRET}} instead'
-          } ]
-        });
-      });
-
-
-      it('should not return diagnostics for category rule-error', function() {
-
-        // given
-        const report = {
-          id: 'Task_1',
-          category: 'rule-error',
-          message: 'Rule crashed.',
-          path: [ 'condition' ]
-        };
-
-        const element = createElement('bpmn:Task', { id: 'Task_1' });
-
-        // when
-        const diagnostics = getDiagnostics([ report ], element);
-
-        // then
-        expect(diagnostics).to.be.empty;
-      });
-
-
-      it('should collect every matching report per entry', function() {
-
-        // given
-        const reports = [
-          {
-            id: 'Task_1',
-            category: 'error',
-            message: 'A first problem.',
-            propertiesPanel: {
-              entryIds: [ 'custom-entry-1' ]
-            }
-          },
-          {
-            id: 'Task_1',
-            category: 'warn',
-            message: 'A second problem.',
-            propertiesPanel: {
-              entryIds: [ 'custom-entry-1' ]
-            }
-          }
-        ];
-
-        const element = createElement('bpmn:Task', { id: 'Task_1' });
-
-        // when
-        const diagnostics = getDiagnostics(reports, element);
-
-        // then
-        expect(diagnostics).to.eql({
-          'custom-entry-1': [
-            { severity: 'error', message: 'A first problem.' },
-            { severity: 'warning', message: 'A second problem.' }
-          ]
+        expect(diagnostic.severity).to.equal('warning');
+        expect(diagnostic.propertiesPanel).to.eql({
+          entryIds: [ 'Task_1-extensionProperty-0-value' ],
+          message: 'Property <value> uses deprecated secret expression format secrets.SECRET, use {{secrets.SECRET}} instead'
         });
       });
 
@@ -3725,7 +3651,7 @@ describe('utils/properties-panel', function() {
 
   describe('Camunda Platform (Camunda 7)', function() {
 
-    describe('#getDiagnostics', function() {
+    describe('#toDiagnosticsReport', function() {
 
       it('should resolve historyTimeToLive to an entry id', async function() {
 
@@ -3737,16 +3663,13 @@ describe('utils/properties-panel', function() {
         const reports = await linter.lint(root);
 
         // when
-        const element = root.rootElements[ 0 ];
-
-        const diagnostics = getDiagnostics(reports, element);
+        const diagnostic = toDiagnosticsReport(reports.find(({ id }) => id === root.rootElements[ 0 ].id));
 
         // then
-        expect(diagnostics).to.eql({
-          historyTimeToLive: [ {
-            severity: 'info',
-            message: 'Should be set locally or at engine level.'
-          } ]
+        expect(diagnostic.severity).to.equal('info');
+        expect(diagnostic.propertiesPanel).to.eql({
+          entryIds: [ 'historyTimeToLive' ],
+          message: 'Should be set locally or at engine level.'
         });
       });
 

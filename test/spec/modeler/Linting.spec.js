@@ -48,7 +48,7 @@ import { html, render } from 'diagram-js/lib/ui';
 import lintingModule from '../../../modeler';
 
 
-import { getDiagnostics, toDiagnosticsReport } from '../../../lib/utils/properties-panel';
+import { toDiagnosticsReport } from '../../../lib/utils/properties-panel';
 
 import diagramCSS from 'bpmn-js/dist/assets/diagram-js.css';
 import bpmnCSS from 'bpmn-js/dist/assets/bpmn-js.css';
@@ -579,7 +579,9 @@ describe('Linting', function() {
 
         expect(propertiesPanelSetErrorSpy).to.have.been.calledOnce;
         expect(propertiesPanelSetErrorSpy).to.have.been.calledWithMatch({
-          diagnostics: getDiagnostics(reports, serviceTask)
+          diagnostics: {
+            taskDefinitionType: [ { severity: 'error', message: 'Type must be defined.' } ]
+          }
         });
       }
     ));
@@ -593,9 +595,6 @@ describe('Linting', function() {
 
         const reports = await linter.lint(bpmnjs.getDefinitions());
 
-        // assume
-        expect(getDiagnostics(reports, serviceTask)).not.to.be.empty;
-
         linting.setErrors(reports);
 
         const propertiesPanelSetErrorSpy = sinon.spy();
@@ -608,7 +607,9 @@ describe('Linting', function() {
         // then
         expect(propertiesPanelSetErrorSpy).to.have.been.calledOnce;
         expect(propertiesPanelSetErrorSpy).to.have.been.calledWithMatch({
-          diagnostics: getDiagnostics(reports, serviceTask)
+          diagnostics: {
+            taskDefinitionType: [ { severity: 'error', message: 'Type must be defined.' } ]
+          }
         });
       }
     ));
@@ -679,7 +680,9 @@ describe('Linting', function() {
 
           expect(propertiesPanelSetErrorSpy).to.have.been.calledOnce;
           expect(propertiesPanelSetErrorSpy).to.have.been.calledWithMatch({
-            diagnostics: getDiagnostics(reports, serviceTask)
+            diagnostics: {
+              taskDefinitionType: [ { severity: 'error', message: 'Type must be defined.' } ]
+            }
           });
 
           expect(propertiesPanelShowEntrySpy).to.have.been.calledOnce;
@@ -736,7 +739,7 @@ describe('Linting', function() {
       ));
 
 
-      it('should resolve panel errors via propertiesPanel#getEntryId', inject(
+      it('should keep the translated message when the panel resolves a template entry', inject(
         function(elementRegistry, propertiesPanel, linting, selection, eventBus) {
 
           // given
@@ -747,10 +750,10 @@ describe('Linting', function() {
           const report = {
             id: 'ServiceTask_1',
             category: 'error',
-            message: 'Invalid.',
+            message: 'A raw diagram message.',
             path,
             propertiesPanel: {
-              entryIds: [ 'ServiceTask_1-input-0-source' ]
+              entryIds: [ 'decisionId' ]
             }
           };
 
@@ -771,7 +774,7 @@ describe('Linting', function() {
 
           expect(propertiesPanelSetErrorSpy).to.have.been.calledWithMatch({
             diagnostics: {
-              'custom-entry-my.template-1': [ { severity: 'error', message: 'Invalid.' } ]
+              'custom-entry-my.template-1': [ { severity: 'error', message: 'Decision ID must be defined.' } ]
             }
           });
         }
@@ -894,7 +897,9 @@ describe('Linting', function() {
 
           expect(propertiesPanelSetErrorSpy).to.have.been.calledOnce;
           expect(propertiesPanelSetErrorSpy).to.have.been.calledWithMatch({
-            diagnostics: getDiagnostics(reports, serviceTask)
+            diagnostics: {
+              taskDefinitionType: [ { severity: 'error', message: 'Type must be defined.' } ]
+            }
           });
 
           expect(propertiesPanelShowEntrySpy).to.have.been.calledOnce;
@@ -991,7 +996,9 @@ describe('Linting', function() {
 
             expect(propertiesPanelSetErrorSpy).to.have.been.calledOnce;
             expect(propertiesPanelSetErrorSpy).to.have.been.calledWithMatch({
-              diagnostics: getDiagnostics(reports, participant)
+              diagnostics: {
+                'Participant_1-executionListener-0-listenerType': [ { severity: 'error', message: 'Must be defined.' } ]
+              }
             });
 
             expect(propertiesPanelShowEntrySpy).to.have.been.calledOnce;
@@ -1180,7 +1187,7 @@ describe('Linting', function() {
 
 
       it('should resolve a stock ad-hoc finding to a properties panel entry', inject(
-        async function(bpmnjs, elementRegistry, propertiesPanel) {
+        async function(bpmnjs, elementRegistry) {
 
           // given
           const adHocSubProcess = elementRegistry.get('AdHocSubProcess_1');
@@ -1194,11 +1201,7 @@ describe('Linting', function() {
           expect(report.path, 'expected a leaf path on the report').to.be.an('array');
 
           // when
-          const diagnostics = getDiagnostics(
-            reports,
-            adHocSubProcess,
-            (element, path) => propertiesPanel.getEntryId(element, path)
-          );
+          const diagnostics = getPanelDiagnostics(reports, adHocSubProcess);
 
           // then
           // the finding resolves to the rendered entry (render-agnostic path,
@@ -1231,7 +1234,7 @@ describe('Linting', function() {
 
 
       it('should resolve a tool fromAi() finding to a properties panel entry', inject(
-        async function(bpmnjs, elementRegistry, propertiesPanel) {
+        async function(bpmnjs, elementRegistry) {
 
           // given
           const tool = elementRegistry.get('Tool_Search');
@@ -1244,11 +1247,7 @@ describe('Linting', function() {
           expect(report, 'expected a fromAi() finding on Tool_Search').to.exist;
 
           // when
-          const diagnostics = getDiagnostics(
-            reports,
-            tool,
-            (element, path) => propertiesPanel.getEntryId(element, path)
-          );
+          const diagnostics = getPanelDiagnostics(reports, tool);
 
           // then
           // the finding resolves to an entry (render-agnostic path, falling back
@@ -1323,7 +1322,7 @@ describe('Linting', function() {
       describe('template entry resolution', function() {
 
         function expectResolvesTo(elementId, path, expectedEntryId) {
-          return inject(async function(bpmnjs, elementRegistry, propertiesPanel) {
+          return inject(async function(bpmnjs, elementRegistry) {
 
             // given
             const element = elementRegistry.get(elementId);
@@ -1341,11 +1340,7 @@ describe('Linting', function() {
             expect(report, `expected a report on ${ elementId } at ${ JSON.stringify(path) }`).to.exist;
 
             // when
-            const diagnostics = getDiagnostics(
-              [ report ],
-              element,
-              (element, path) => propertiesPanel.getEntryId(element, path)
-            );
+            const diagnostics = getPanelDiagnostics([ report ], element);
 
             // then
             // the finding resolves render-agnostically to the template entry, not
@@ -1435,7 +1430,7 @@ describe('Linting', function() {
 
 
     it('should resolve every duplicate header to its own entry', inject(
-      async function(bpmnjs, elementRegistry, propertiesPanel) {
+      async function(bpmnjs, elementRegistry) {
 
         // given
         const serviceTask = elementRegistry.get('ServiceTask_1');
@@ -1443,13 +1438,7 @@ describe('Linting', function() {
         const reports = await linter.lint(bpmnjs.getDefinitions());
 
         // when
-        // resolve render-agnostically through the `propertiesPanel#getEntryId`
-        // API, falling back to the statically derived ids when no provider answers
-        const diagnostics = getDiagnostics(
-          reports,
-          serviceTask,
-          (element, path) => propertiesPanel.getEntryId(element, path)
-        );
+        const diagnostics = getPanelDiagnostics(reports, serviceTask);
 
         // then
         // each offending header key maps to its own entry, both flagged with the
@@ -1626,11 +1615,50 @@ describe('Linting', function() {
       }
     }));
 
+
+    it('should publish history time to live diagnostics for the process', inject(
+      async function(bpmnjs, canvas) {
+
+        // given
+        const reports = await linter.lint(bpmnjs.getDefinitions());
+
+        // when
+        const diagnostics = getPanelDiagnostics(reports, canvas.getRootElement());
+
+        // then
+        expect(diagnostics.historyTimeToLive).to.eql([ {
+          severity: 'info',
+          message: 'Should be set locally or at engine level.'
+        } ]);
+      }
+    ));
+
+
     (singleStart === 'platform' ? it.only : it)('example', inject(lintingExample));
 
   });
 
 });
+
+function getPanelDiagnostics(reports, element) {
+  const modeler = getBpmnJS();
+  const eventBus = modeler.get('eventBus');
+  const updated = sinon.spy();
+
+  modeler.get('selection').select(element);
+
+  eventBus.on('propertiesPanel.setDiagnostics', updated);
+
+  try {
+    modeler.get('linting').setErrors(reports);
+
+    expect(updated).to.have.been.calledOnce;
+
+    return updated.lastCall.args[ 0 ].diagnostics;
+  } finally {
+    eventBus.off('propertiesPanel.setDiagnostics', updated);
+  }
+}
 
 function escapeHTML(string) {
   return string.replace(/</g, '&lt;').replace(/>/g, '&gt;');
