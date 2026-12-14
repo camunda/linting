@@ -9,50 +9,46 @@ The BPMN linter used by the Camunda Desktop and Web Modeler. Batteries included.
 * bundles [bpmnlint](https://github.com/bpmn-io/bpmnlint) and [bpmnlint-plugin-camunda-compat](https://github.com/camunda/bpmnlint-plugin-camunda-compat/)
 * configures linter based on `modeler:executionPlatform` and `modeler:executionPlatformVersion`
 * creates error messages to be shown in desktop and web modeler
-* creates errors to be shown in properties panel
-* creates error overlays to be shown on canvas 
+* returns diagnostics with Camunda-specific messages and properties-panel entry hints
 
 ## Usage
 
 ```javascript
-import Modeler from 'bpmn-js/lib/Modeler';
-
 import { Linter } from '@camunda/linting';
 
-import lintingModule from '@camunda/linting/modeler';
-
-import '@camunda/linting/assets/linting.css';
-
-const modeler = new Modeler({
-  additionalModules: [
-    lintingModule
-  ]
-});
-
-// configure to be used with desktop or web modeler
 const linter = new Linter({
-  modeler: 'web', // `desktop` or `web` modeler, defaults to `desktop`
-  type: 'cloud' // `cloud` or `platform` diagrams, defaults to `cloud`
+  modeler: 'web', // `desktop` (default) or `web`
+  type: 'cloud' // `cloud` (default) or `platform`
 });
 
-// lint by passing definitions
-const reports = await linter.lint(definitions);
-
-// or passing XML
-const reports = await linter.lint(xml);
-
-...
-
-// update errors on canvas and in properties panel (requires bpmn-js-properties-panel >= 1.3.0)
-modeler.get('linting').setErrors(reports);
-
-// show error by selecting element and properties panel entry
-modeler.get('linting').showError(report);
-
-// activate and deactivate errors on canvas
-modeler.get('linting').activate();
-modeler.get('linting').deactivate();
+const { reports, ruleErrors } = await linter.lint(xml); // or moddle definitions
 ```
+
+`reports` contain `id`, `severity` (`error`, `warning`, `info`), `message`, `rule`, optional `documentation: { url }`, paths and rule data. `propertiesPanel` contains static `entryIds` and a field-specific `message`. Reports have no `source`; the diagnostics service adds it.
+
+`ruleErrors` holds rules that failed to execute, as diagram-wide `{ rule, message, severity: 'warning' }` reports without `id`. Without an execution platform, both lists are empty.
+
+### Diagram integration
+
+Install and configure [bpmn-js-diagnostics](https://github.com/bpmn-io/bpmn-js-diagnostics) in the host, then pass both lists as separate sources:
+
+```javascript
+const diagnostics = modeler.get('diagnostics');
+diagnostics.set({ lint: reports, 'lint-rule-errors': ruleErrors });
+diagnostics.show(report);
+```
+
+### Migrating to 5.0.0
+
+`lint()` returns `{ reports, ruleErrors }` instead of an array. `severity` replaces `category` (`warn` becomes `warning`); `documentation` replaces `meta.documentation`. Rule failures are `warning` reports without `id`.
+
+The `@camunda/linting/modeler` module, its services, events, UI exports and `assets/linting.css` are removed. Replace `linting.setErrors(reports)` and `linting.showError(report)` with the diagnostics calls above. Replace activation and `linting.active` configuration with:
+
+```javascript
+modeler.get('diagnosticsCanvasMarkers').toggle(false); // true to show
+```
+
+For initial visibility, use `config.diagnosticsCanvasMarkers.visible`.
 
 ## Development
 
@@ -65,9 +61,6 @@ npm t
 
 # run tests in watch mode
 npm run test:watch
-
-# run example
-npm start
 ```
 
 ## License

@@ -6,6 +6,28 @@ All notable changes to [@camunda/linting](https://github.com/camunda/linting) ar
 
 ___Note:__ Yet to be released changes appear here._
 
+* `FEAT`: return diagnostics directly from `Linter`, with rule failures as separate diagram-wide warnings
+* `DEPS`: remove modeler and properties-panel dependencies
+
+### Breaking Changes
+
+The next release is **5.0.0**.
+
+* `lint()` returns `{ reports, ruleErrors }`, not an array. Reports use `severity` instead of `category` (`warn` becomes `warning`) and `documentation` instead of `meta.documentation`. Rule failures are `warning` reports without `id` in `ruleErrors` instead of `rule-error` reports.
+* `@camunda/linting/modeler`, its services and events, `lib/modeler/OverlayComponent`, `assets/linting.css`, and the `getDiagnostics` / `getReportEntryIds` helpers are removed. Hosts configure `bpmn-js-diagnostics` for markers, properties-panel integration and navigation:
+
+```javascript
+const { reports, ruleErrors } = await linter.lint(xml);
+diagnostics.set({ lint: reports, 'lint-rule-errors': ruleErrors }); // replaces linting.setErrors(reports)
+diagnostics.show(report); // replaces linting.showError(report)
+```
+
+* Activation methods and `linting.active` configuration are removed. Use `config.diagnosticsCanvasMarkers.visible` for initial visibility or:
+
+```javascript
+modeler.get('diagnosticsCanvasMarkers').toggle(false); // true to show
+```
+
 ## 4.4.0
 
 * `DEPS`: update to `camunda-bpmn-moddle@8.0.2`
