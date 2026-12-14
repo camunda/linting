@@ -26,21 +26,21 @@ const { reports, ruleErrors } = await linter.lint(xml); // or moddle definitions
 
 `reports` contain `id`, `severity` (`error`, `warning`, `info`), `message`, `rule`, optional `documentation: { url }`, paths and rule data. `propertiesPanel` contains static `entryIds` and a field-specific `message`. Reports have no `source`; the diagnostics service adds it.
 
-`ruleErrors` contains `{ rule, message }` for failed rules, not diagram findings. The host must surface these failures separately. Without an execution platform, both arrays are empty.
+`ruleErrors` holds rules that failed to execute, as diagram-wide `{ rule, message, severity: 'warning' }` reports without `id`. Without an execution platform, both lists are empty.
 
 ### Diagram integration
 
-Install and configure [bpmn-js-diagnostics](https://github.com/bpmn-io/bpmn-js-diagnostics) in the host, then pass reports directly:
+Install and configure [bpmn-js-diagnostics](https://github.com/bpmn-io/bpmn-js-diagnostics) in the host, then pass both lists as separate sources:
 
 ```javascript
 const diagnostics = modeler.get('diagnostics');
-diagnostics.set('lint', reports);
+diagnostics.set({ lint: reports, 'lint-rule-errors': ruleErrors });
 diagnostics.show(report);
 ```
 
 ### Migrating to 5.0.0
 
-`lint()` returns `{ reports, ruleErrors }` instead of an array. `severity` replaces `category` (`warn` becomes `warning`); `documentation` replaces `meta.documentation`.
+`lint()` returns `{ reports, ruleErrors }` instead of an array. `severity` replaces `category` (`warn` becomes `warning`); `documentation` replaces `meta.documentation`. Rule failures are `warning` reports without `id`.
 
 The `@camunda/linting/modeler` module, its services, events, UI exports and `assets/linting.css` are removed. Replace `linting.setErrors(reports)` and `linting.showError(report)` with the diagnostics calls above. Replace activation and `linting.active` configuration with:
 

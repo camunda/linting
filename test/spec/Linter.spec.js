@@ -270,7 +270,7 @@ describe('Linter', function() {
     });
 
 
-    it('should not break on rule error', async function() {
+    it('should return rule error separately as diagram-wide warning', async function() {
 
       // given
       const FooPlugin = {
@@ -303,8 +303,11 @@ describe('Linter', function() {
 
       // then
       expect(reports).to.have.length(1);
-      expect(reports[ 0 ].severity).to.equal('error');
-      expect(ruleErrors).to.eql([ { rule: 'foo/rule-error', message: 'Rule error' } ]);
+      expect(ruleErrors).to.eql([ {
+        rule: 'foo/rule-error',
+        message: 'Rule error',
+        severity: 'warning'
+      } ]);
     });
 
 
